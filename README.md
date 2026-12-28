@@ -1,24 +1,23 @@
-# 大语言模型，到底怎么工作？
+# AI 原理 · 交互式图解
 
-一个单文件、可交互的大模型原理讲解页：从「预测下一个 token」出发，用 8 个可以动手的小实验，一步步拆开分词、Embedding、注意力、Transformer、温度采样和梯度下降。
+用可以动手的小实验，把大模型背后的原理拆开看。每个专题都是一个单文件、纯前端的交互页面，离线也能看。
 
-**在线体验：<https://sunyuely.github.io/how-llm-works/>**
+**在线体验：<https://sunyuely.github.io/ai-illustrated/>**
 
-[![预览](poster.png)](https://sunyuely.github.io/how-llm-works/)
+[![预览](poster.png)](https://sunyuely.github.io/ai-illustrated/)
 
-## 8 个交互实验
+## 专题
 
-- **预测下一个 token**：给候选 token 打概率，点选续写「床前明月光」
-- **分词 Token**：看一句中文如何被切成 token
-- **向量 Embedding**：二维语义地图与余弦相似度
-- **注意力机制**：点「它」，看注意力权重落在「小猫」还是「老鼠」
-- **Transformer 架构**：逐层查看数据流与每层参数分布
-- **温度与 Top-k / Top-p**：拖动滑块，观察候选概率和生成结果的变化
-- **训练三阶段**：预训练 → 指令微调 → RLHF / DPO，并附梯度下降小实验
-- **局限与延伸**：幻觉、上下文窗口、知识截止，以及 RAG、工具调用、Agent 等常见补丁
+| 专题 | 简介 | 直达 |
+| --- | --- | --- |
+| **大语言模型，到底怎么工作？** | 8 个交互实验：预测下一个 token、分词、Embedding、注意力、Transformer、温度采样、三阶段训练、局限与延伸 | [llm/](https://sunyuely.github.io/ai-illustrated/llm/) |
+| **大模型会胡说八道，那就让它开卷考试** | 8 个交互实验：切块、向量与关键词混合检索、Prompt 预算、生成与引用溯源、故障排查、RAG / 微调 / 工具调用怎么选 | [rag/](https://sunyuely.github.io/ai-illustrated/rag/) |
 
 ## 本地打开
 
-直接双击 `index.html` 即可，无需服务器、无需联网——纯前端实现，所有演示都在浏览器内完成。
+- 系列首页：双击根目录 `index.html`
+- 单个专题：双击 `llm/index.html` 或 `rag/index.html`
 
-> 文中数据为教学示意，Transformer 部分以 LLaMA 2-7B 为例。
+无需服务器、无需联网，所有演示都在浏览器内完成。
+
+> 所有演示与数值均为教学示意，Transformer 部分以 LLaMA 2-7B 为例。

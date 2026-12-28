@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG 原理 · 交互式图解</title>
+<style>
+    :root {
+        --bg: #060a13; --ink: #eef4fd; --body: #b3c2d9; --muted: #8496b3; --dim: #5a6c88;
+        --line: rgba(140, 170, 220, .14); --line2: rgba(140, 170, 220, .26);
+        --cyan: #5fd4ea; --violet: #a78bfa; --amber: #ffc857; --pink: #ff7d9c; --green: #6ee7a8; --blue: #6ea8ff;
+        --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+        --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+        margin: 0; font-family: var(--sans); font-size: 16px; line-height: 1.8; color: var(--body);
+        background:
+            radial-gradient(1100px 720px at 86% -6%, rgba(95, 212, 234, .13), transparent 62%),
+            radial-gradient(900px 640px at -4% 16%, rgba(167, 139, 250, .12), transparent 62%),
+            radial-gradient(1000px 700px at 72% 100%, rgba(255, 200, 87, .06), transparent 62%),
+            var(--bg);
+        -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    body::before {
+        content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-image: linear-gradient(rgba(140, 170, 220, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(140, 170, 220, .045) 1px, transparent 1px);
+        background-size: 56px 56px;
+        -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+        mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+    }
+    ::selection { background: rgba(95, 212, 234, .32); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #070b14; }
+    ::-webkit-scrollbar-thumb { background: #24324b; border-radius: 5px; border: 2px solid #070b14; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; }
+    strong { color: #eaf1fb; font-weight: 600; }
+    input[type=range] { accent-color: var(--cyan); cursor: pointer; height: 22px; }
+
+    /* 顶部滚动进度 */
+    .scroll-progress { position: fixed; left: 0; top: 0; right: 0; height: 3px; z-index: 60; background: rgba(255, 255, 255, .04); }
+    .scroll-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); }
+
+    /* 左侧目录（≥1540px 显示） */
+    .toc { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); width: 174px; z-index: 40; display: none; flex-direction: column; gap: 2px; padding: 14px 10px 12px; border-radius: 16px; background: rgba(9, 14, 26, .74); border: 1px solid var(--line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    @media (min-width: 1540px) { .toc { display: flex; } }
+    .toc-title { font: 600 10.5px var(--mono); letter-spacing: 2.5px; color: var(--dim); padding: 2px 8px 8px; }
+    .toc a { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--muted); transition: .2s; }
+    .toc a b { font: 600 10.5px var(--mono); color: var(--dim); }
+    .toc a:hover { color: var(--ink); background: rgba(255, 255, 255, .04); }
+    .toc a.on { color: var(--ink); background: rgba(95, 212, 234, .08); }
+    .toc a.on b { color: var(--cyan); }
+    main { position: relative; z-index: 1; }
+
+    /* 通用 */
+    .kicker { display: flex; align-items: center; gap: 12px; font: 600 12.5px var(--mono); letter-spacing: 2.5px; color: var(--muted); margin-bottom: 20px; }
+    .kicker i { display: block; width: 26px; height: 1px; background: linear-gradient(90deg, var(--cyan), transparent); }
+    .kicker b { font-weight: 700; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .grad { background: linear-gradient(100deg, #5fd4ea 5%, #a78bfa 52%, #ff7d9c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 999px; border: none; cursor: pointer; font: 700 15px var(--sans); color: #051018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); box-shadow: 0 14px 34px -14px rgba(95, 212, 234, .6); transition: .2s; }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; transform: none; filter: none; }
+    .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 22px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255, 255, 255, .03); color: #d5e1f3; cursor: pointer; font: 600 15px var(--sans); transition: .2s; }
+    .btn-ghost:hover { border-color: rgba(95, 212, 234, .5); color: #eaf6fd; background: rgba(95, 212, 234, .06); }
+    .btn-sm { padding: 8px 16px; font-size: 13.5px; }
+    .js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+    .js .reveal.in { opacity: 1; transform: none; }
+    body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
+
+    /* 开场 */
+    .hero { min-height: 100vh; display: flex; align-items: center; padding: 92px 0 56px; }
+    .hero-inner { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1.04fr .96fr; gap: 54px; align-items: center; }
+    .hero h1 { font-size: clamp(36px, 4.3vw, 56px); line-height: 1.16; letter-spacing: -1px; color: #f3f8ff; margin: 0 0 24px; font-weight: 800; }
+    .hero-lead { font-size: 18px; line-height: 1.9; color: #b3c2d9; margin: 0 0 26px; max-width: 540px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+    .hero-meta span { font: 12.5px var(--mono); color: var(--muted); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-card { border-radius: 20px; overflow: hidden; border: 1px solid var(--line2); background: linear-gradient(180deg, rgba(18, 28, 50, .92), rgba(9, 15, 28, .95)); box-shadow: 0 44px 96px -44px rgba(0, 0, 0, .95), 0 0 90px -36px rgba(95, 212, 234, .35); }
+    .hc-bar { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .022); }
+    .dots { display: flex; gap: 7px; } .dots i { display: block; width: 11px; height: 11px; border-radius: 50%; }
+    .dots .r { background: #ff7d9c; } .dots .y { background: #ffc857; } .dots .g { background: #6ee7a8; }
+    .hc-title { font: 12.5px var(--mono); color: #9db1cf; }
+    .hc-badge { margin-left: auto; font: 600 11px var(--mono); color: var(--cyan); padding: 3px 9px; border-radius: 999px; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .22); }
+    .hc-body { padding: 20px 22px 20px; }
+    .hc-label { font: 11px var(--mono); letter-spacing: 2px; color: var(--dim); margin-bottom: 8px; }
+    .hc-label.mt { margin-top: 16px; }
+    .hc-text { font-size: 23px; font-weight: 700; line-height: 1.5; color: #e9f0fb; margin-bottom: 16px; }
+    .hc-row { display: grid; grid-template-columns: 140px 1fr 44px; align-items: center; gap: 10px; margin-top: 8px; font: 600 13px var(--mono); }
+    .hc-row .t { color: #c9d7ec; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-row.top .t { color: #ffd98a; }
+    .hc-row .track { height: 8px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .hc-row .fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5fd4ea, #a78bfa); }
+    .hc-row.top .fill { background: linear-gradient(90deg, #ffc857, #ff9a6b); }
+    .hc-row .p { text-align: right; color: #b9c8de; font-size: 12.5px; }
+    .hc-ans { font-size: 15px; line-height: 1.9; color: #dbe6f6; }
+
+    /* 章节 */
+    .sec { position: relative; padding: 92px 0 22px; }
+    .sec-inner { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+    .sec-head { margin-bottom: 32px; }
+    .sec h2 { font-size: clamp(27px, 3.2vw, 39px); line-height: 1.28; letter-spacing: -.3px; color: #f0f6ff; margin: 0 0 18px; font-weight: 700; }
+    .lead { font-size: 18px; line-height: 1.95; color: #aebdd4; margin: 0; max-width: 900px; }
+    .callout { margin-top: 26px; padding: 20px 24px; border-radius: 16px; border: 1px solid rgba(95, 212, 234, .2); background: linear-gradient(135deg, rgba(95, 212, 234, .07), rgba(167, 139, 250, .05)); }
+    .callout-title { font: 700 12px var(--mono); letter-spacing: 2px; color: var(--cyan); margin-bottom: 8px; }
+    .callout p { margin: 0; font-size: 15.5px; color: #bccbe0; line-height: 1.9; }
+    .fineprint { font-size: 13px; color: var(--dim); margin: 16px 0 0; line-height: 1.8; }
+
+    /* 演示卡片 */
+    .demo-card { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(17, 27, 47, .86), rgba(11, 18, 32, .88)); box-shadow: 0 34px 80px -48px rgba(0, 0, 0, .9); }
+    .dc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .02); }
+    .dc-title { font-size: 14px; font-weight: 600; color: #dbe6f8; letter-spacing: .4px; }
+    .dc-meta { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+    .seg { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(140, 170, 220, .08); border: 1px solid var(--line); }
+    .seg-btn { padding: 5px 12px; border-radius: 999px; border: none; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: .2s; white-space: nowrap; }
+    .seg-btn.on { background: rgba(255, 200, 87, .16); color: #ffd98a; font-weight: 600; }
+    .chip-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted); font-size: 13.5px; cursor: pointer; transition: .2s; }
+    .chip-btn:hover { color: var(--ink); border-color: var(--line2); }
+    .chip-btn.on { color: #061018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); border-color: transparent; font-weight: 600; }
+    .ctl-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: #dbe6f6; margin-bottom: 4px; }
+    .ctl-name { font-size: 13.5px; color: #c9d6ea; }
+    .ctl-val { font: 600 13px var(--mono); color: var(--cyan); }
+    .ctl-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--dim); line-height: 1.7; }
+    .cite { display: inline-block; margin: 0 2px; padding: 0 7px; border-radius: 6px; background: rgba(95, 212, 234, .14); border: 1px solid rgba(95, 212, 234, .38); color: #8fe3f2; font: 700 12.5px var(--mono); cursor: pointer; vertical-align: 1px; line-height: 1.7; }
+    .cite:hover { background: rgba(95, 212, 234, .28); }
+    .cite.on { background: #5fd4ea; color: #051018; }
+
+    /* 01 闭卷 vs 开卷 */
+    .ob-body { padding: 22px 24px 24px; }
+    .ob-q { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .ob-q-label { font: 600 11.5px var(--mono); letter-spacing: 2px; color: var(--cyan); padding: 4px 10px; border-radius: 999px; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .22); }
+    .ob-q-text { font-size: 18px; font-weight: 700; color: #eaf1fb; }
+    .ob-toggle-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .ob-tg-label { font-size: 13.5px; color: var(--muted); }
+    .ob-switch { position: relative; width: 174px; height: 38px; padding: 0 44px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(15, 25, 44, .85); cursor: pointer; transition: .25s; }
+    .ob-switch i { position: absolute; left: 4px; top: 3px; width: 30px; height: 30px; border-radius: 50%; background: #7b8da8; transition: .25s; }
+    .ob-switch span { display: block; font: 600 12.5px var(--sans); color: #b9c8de; text-align: center; line-height: 36px; white-space: nowrap; }
+    .ob-switch.on { border-color: rgba(110, 231, 168, .55); background: rgba(110, 231, 168, .1); }
+    .ob-switch.on i { left: calc(100% - 34px); background: #6ee7a8; box-shadow: 0 0 12px rgba(110, 231, 168, .7); }
+    .ob-switch.on span { color: #b9f3d6; }
+    .ob-hint { font-size: 12.5px; color: var(--dim); }
+    .ob-answer { padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); transition: .3s; min-height: 120px; }
+    .ob-answer.off { border-color: rgba(255, 125, 156, .35); background: rgba(255, 125, 156, .05); }
+    .ob-answer.on { border-color: rgba(110, 231, 168, .35); background: rgba(110, 231, 168, .05); }
+    .ob-badge { display: inline-flex; align-items: center; gap: 6px; font: 700 12px var(--mono); padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+    .ob-answer.off .ob-badge { color: #ff9db4; background: rgba(255, 125, 156, .12); border: 1px solid rgba(255, 125, 156, .3); }
+    .ob-answer.on .ob-badge { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+    .ob-text { font-size: 16.5px; line-height: 1.95; color: #e3ecf8; }
+    .ob-text .bad { color: #ffb3c4; background: rgba(255, 125, 156, .16); border-radius: 5px; padding: 0 4px; }
+    .ob-text .good { color: #9af0c4; background: rgba(110, 231, 168, .16); border-radius: 5px; padding: 0 4px; }
+    .ob-foot { margin-top: 10px; font-size: 13.5px; color: var(--muted); line-height: 1.8; }
+    .ob-src { margin-top: 14px; display: none; }
+    .ob-src.show { display: block; }
+    .ob-src-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(110, 231, 168, .25); background: rgba(110, 231, 168, .05); font-size: 13.5px; line-height: 1.8; color: #b9c8de; }
+    .ob-src-card b { color: #e6eefb; font-weight: 600; }
+    .ob-sim { margin-left: auto; flex: none; font: 600 12px var(--mono); color: #8ff0c2; padding: 2px 9px; border-radius: 999px; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+
+    /* 02 全流程 */
+    .arch-card { padding: 22px 24px 22px; }
+    .pipe-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px dashed rgba(140, 170, 220, .12); }
+    .pipe-row:last-of-type { border-bottom: none; padding-bottom: 4px; }
+    .pipe-tag { flex: 0 0 86px; text-align: center; padding: 8px 0; border-radius: 9px; font: 600 12.5px var(--mono); letter-spacing: 1px; }
+    .pipe-tag.offline { color: #c4b5fd; background: rgba(167, 139, 250, .12); border: 1px solid rgba(167, 139, 250, .3); }
+    .pipe-tag.online { color: #8fe3f2; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .28); }
+    .pipe-nodes { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; flex: 1; }
+    .arch-node { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(18, 29, 50, .85); color: #dbe6f6; font: 600 14px var(--sans); line-height: 1.4; cursor: pointer; text-align: center; transition: .2s; white-space: nowrap; }
+    .arch-node:hover { border-color: rgba(95, 212, 234, .5); color: #fff; }
+    .arch-node.on { border-color: var(--amber); background: rgba(255, 200, 87, .12); color: #fff; box-shadow: 0 0 0 3px rgba(255, 200, 87, .12); }
+    .arch-arrow { color: var(--dim); font-size: 16px; }
+    .arch-detail { margin-top: 16px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .6); min-height: 128px; }
+    .ad-title { font-size: 16px; font-weight: 700; color: #f0f6ff; margin-bottom: 6px; }
+    .ad-desc { font-size: 14.5px; color: #b3c2d9; line-height: 1.85; margin: 0 0 12px; }
+    .ad-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .ad-shape { font: 600 13px var(--mono); color: var(--cyan); background: rgba(95, 212, 234, .09); border: 1px solid rgba(95, 212, 234, .22); padding: 4px 11px; border-radius: 8px; }
+    .ad-note { font-size: 13px; color: var(--muted); }
+
+    /* 03 切块 */
+    .ck-body { padding: 20px 22px 22px; }
+    .ck-ctls { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-bottom: 14px; }
+    .ck-ctl input[type=range] { width: 100%; margin: 2px 0 0; }
+    .ck-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+    .ck-stats b { color: #e9f0fb; font-family: var(--mono); }
+    .ck-list { display: flex; flex-direction: column; gap: 8px; }
+    .ck-chunk { padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(140, 170, 220, .16); background: rgba(8, 13, 25, .5); }
+    .ck-chead { display: flex; justify-content: space-between; gap: 10px; font: 12px var(--mono); color: var(--muted); margin-bottom: 6px; }
+    .ck-chead b { color: #c9d7ec; }
+    .ck-ctext { font-size: 14px; line-height: 1.8; color: #c3d2e8; }
+    .ck-ov { background: rgba(255, 200, 87, .16); color: #ffe1a3; border-radius: 4px; padding: 0 2px; }
+    .ck-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.8; min-height: 22px; }
+
+    /* 04 检索 */
+    .rt-body { padding: 16px 22px 18px; }
+    .rt-q-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .rt-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+    .rt-ctl input[type=range] { width: 170px; }
+    .rt-ctl b { font: 600 13px var(--mono); color: var(--cyan); min-width: 14px; }
+    .rt-ctl-hint { font-size: 12.5px; color: var(--dim); }
+    .rt-list { display: flex; flex-direction: column; gap: 5px; }
+    .rt-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 150px 78px; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 11px; border: 1px solid transparent; transition: .2s; }
+    .rt-row.hit { background: rgba(95, 212, 234, .06); border-color: rgba(95, 212, 234, .25); }
+    .rt-rank { font: 700 12px var(--mono); color: var(--dim); text-align: center; }
+    .rt-row.hit .rt-rank { color: var(--cyan); }
+    .rt-title { font-size: 14.5px; font-weight: 600; line-height: 1.35; color: #e6eefb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rt-sub { font-size: 12px; line-height: 1.35; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rt-track { height: 8px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .rt-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5fd4ea, #a78bfa); transition: width .3s ease; }
+    .rt-row.hit .rt-fill { background: linear-gradient(90deg, #ffc857, #ff9a6b); }
+    .rt-val { font: 600 12.5px var(--mono); color: #c9d7ec; text-align: right; white-space: nowrap; }
+    .rt-note { margin-top: 10px; font-size: 13.5px; color: var(--muted); line-height: 1.85; min-height: 0; }
+    .rt-note b { color: #ffd98a; font-weight: 600; }
+
+    /* 05 拼 Prompt */
+    .pb-body { padding: 18px 22px 20px; }
+    .pb-ctls { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-bottom: 14px; }
+    .pb-ctl { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); }
+    .pb-ctl input[type=range] { flex: 1; min-width: 80px; }
+    .pb-prompt { margin-top: 14px; padding: 16px; border-radius: 14px; background: rgba(6, 10, 20, .7); border: 1px solid rgba(140, 170, 220, .14); font: 13px/1.85 var(--mono); color: #cfdcef; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
+    .pb-sys { color: #c4b5fd; }
+    .pb-doc { color: #9af0c4; }
+    .pb-q { color: #ffd98a; }
+    .pb-idx { color: #ffd98a; font-weight: 700; }
+    .pb-bar { position: relative; margin-top: 0; display: flex; height: 30px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: rgba(140, 170, 220, .06); }
+    .pb-seg { display: flex; align-items: center; justify-content: center; font: 700 11px var(--mono); color: #061018; white-space: nowrap; overflow: hidden; transition: width .25s ease; }
+    .pb-seg.sys { background: #a78bfa; }
+    .pb-seg.doc { background: #5fd4ea; }
+    .pb-seg.q { background: #ffc857; }
+    .pb-over { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font: 700 11px var(--mono); color: #2a0812; white-space: nowrap; overflow: hidden; background: repeating-linear-gradient(45deg, #ff8ba7, #ff8ba7 6px, #e85a7c 6px, #e85a7c 12px); border-left: 2px solid #ffe3ea; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+    .pb-meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--muted); }
+    .pb-meta b { color: #e9f0fb; font-family: var(--mono); }
+    .pb-warn { margin: 8px 0 0; font-size: 13px; color: #ff9db4; line-height: 1.7; min-height: 22px; }
+
+    /* 06 生成与引用 */
+    .ga-body { padding: 18px 22px 22px; }
+    .ga-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .ga-status { font-size: 13px; color: var(--muted); }
+    .ga-answer { padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); min-height: 104px; font-size: 16.5px; line-height: 1.95; color: #e3ecf8; }
+    .ga-badge { display: inline-flex; align-items: center; gap: 6px; font: 700 12px var(--mono); padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+    .ga-badge.ok { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+    .ga-badge.no { color: #ffd98a; background: rgba(255, 200, 87, .1); border: 1px solid rgba(255, 200, 87, .3); }
+    .ga-placeholder { color: var(--dim); font-size: 14.5px; }
+    .ga-srcs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .ga-src { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: rgba(15, 23, 40, .6); font-size: 13.5px; line-height: 1.8; color: #b9c8de; transition: .25s; }
+    .ga-src b { display: block; font-size: 13px; color: #e6eefb; margin-bottom: 4px; }
+    .ga-src .sim { font: 600 12px var(--mono); color: var(--cyan); }
+    .ga-src.hi { border-color: rgba(95, 212, 234, .6); background: rgba(95, 212, 234, .08); box-shadow: 0 0 0 3px rgba(95, 212, 234, .1); }
+    .ga-src.low { opacity: .62; border-style: dashed; }
+    .ga-src.low .sim { color: #ff9db4; }
+
+    /* 07 故障排查 */
+    .ts-body, .dec-body { padding: 18px 22px 22px; }
+    .ts-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .ts-card { padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); min-height: 160px; }
+    .ts-title { font-size: 16.5px; font-weight: 700; color: #f0f6ff; margin-bottom: 8px; }
+    .ts-line { margin: 0 0 8px; font-size: 14.5px; line-height: 1.9; color: #b3c2d9; }
+    .ts-line b { color: #ffd98a; }
+    .ts-line.fix b { color: #8ff0c2; }
+    .ts-motto { margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed rgba(140, 170, 220, .14); font-size: 13.5px; color: var(--muted); }
+
+    /* 08 决策 */
+    .dec-card { padding: 22px 20px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); min-height: 160px; }
+    .dec-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .dec-rec { font: 800 20px var(--sans); padding: 5px 14px; border-radius: 10px; }
+    .dec-rec.green { color: #07130d; background: linear-gradient(120deg, #6ee7a8, #5fd4ea); }
+    .dec-rec.violet { color: #0d0a1f; background: linear-gradient(120deg, #c4b5fd, #a78bfa); }
+    .dec-rec.amber { color: #1b1206; background: linear-gradient(120deg, #ffc857, #ff9a6b); }
+    .dec-rec.cyan { color: #061018; background: linear-gradient(120deg, #5fd4ea, #81cff4); }
+    .dec-tag { font: 600 12px var(--mono); color: var(--muted); }
+    .dec-why { font-size: 15px; line-height: 1.9; color: #b3c2d9; margin: 0; }
+
+    .foot { max-width: 1040px; margin: 44px auto 0; padding: 26px 32px 44px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(140, 170, 220, .1); font: 12.5px var(--mono); color: var(--dim); }
+
+    /* 响应式 */
+    @media (max-width: 980px) {
+        .hero-inner { grid-template-columns: 1fr; gap: 38px; }
+        .hero { min-height: auto; padding-top: 108px; }
+        .ck-ctls, .pb-ctls { grid-template-columns: 1fr; gap: 14px; }
+        .ga-srcs { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+        .sec { padding: 70px 0 14px; }
+        .sec-inner, .hero-inner { padding: 0 20px; }
+        .lead { font-size: 16.5px; }
+        .dc-head { flex-wrap: wrap; }
+        .rt-row { grid-template-columns: 22px minmax(0, 1fr) 70px 64px; gap: 8px; padding: 8px 8px; }
+        .rt-sub { display: none; }
+        .pipe-row { flex-direction: column; gap: 8px; }
+        .pipe-tag { flex: none; align-self: flex-start; }
+        .ob-body, .ck-body, .rt-body, .pb-body, .ga-body, .ts-body, .dec-body { padding: 16px 14px 18px; }
+        .ob-switch { width: 162px; }
+        .ck-chead { flex-direction: column; gap: 2px; }
+        .foot { padding: 24px 20px 40px; }
+    }
+    @media (max-width: 480px) {
+        .hero .kicker { font-size: 10.5px; letter-spacing: 1.2px; gap: 9px; }
+        .hc-row { grid-template-columns: 108px 1fr 40px; }
+        .hc-text { font-size: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        .js .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+        *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; }
+    }
+</style>
+</head>
+<body>
+<div class="scroll-progress"><i id="scrollBar"></i></div>
+
+<aside class="toc" aria-label="目录">
+    <div class="toc-title">目录 CONTENTS</div>
+    <a href="#sec-1" data-t="sec-1"><b>01</b><span>为什么需要 RAG</span></a>
+    <a href="#sec-2" data-t="sec-2"><b>02</b><span>全流程一览</span></a>
+    <a href="#sec-3" data-t="sec-3"><b>03</b><span>切块 Chunking</span></a>
+    <a href="#sec-4" data-t="sec-4"><b>04</b><span>检索与混合检索</span></a>
+    <a href="#sec-5" data-t="sec-5"><b>05</b><span>拼 Prompt 与预算</span></a>
+    <a href="#sec-6" data-t="sec-6"><b>06</b><span>生成与引用</span></a>
+    <a href="#sec-7" data-t="sec-7"><b>07</b><span>故障排查</span></a>
+    <a href="#sec-8" data-t="sec-8"><b>08</b><span>什么时候用</span></a>
+</aside>
+
+<main id="top">
+    <!-- ================= 开场 ================= -->
+    <header class="hero">
+        <div class="hero-inner">
+            <div class="hero-copy">
+                <div class="kicker"><i></i>INTERACTIVE EXPLAINER · 交互式图解</div>
+                <h1>大模型会胡说八道，<br>那就让它<span class="grad">开卷考试</span></h1>
+                <p class="hero-lead">RAG（检索增强生成）= 先查资料，再回答。不改模型参数，给它外挂一个知识库。用 8 个能动手的小实验，从切块、向量检索一路拆到 Prompt 拼装与引用溯源。</p>
+                <div class="hero-meta"><span>8 个交互实验</span><span>约 10 分钟</span><span>纯前端 · 离线可看</span></div>
+                <div class="hero-cta">
+                    <a class="btn-primary" href="#sec-1">开始阅读 ↓</a>
+                    <a class="btn-ghost" href="#sec-4">直接玩检索</a>
+                </div>
+            </div>
+            <div class="hero-card" aria-hidden="true">
+                <div class="hc-bar"><span class="dots"><i class="r"></i><i class="y"></i><i class="g"></i></span><span class="hc-title">rag · 开卷答题</span><span class="hc-badge">示意</span></div>
+                <div class="hc-body">
+                    <div class="hc-label">提问</div>
+                    <div class="hc-text">远程办公怎么申请？</div>
+                    <div class="hc-label">检索到的资料</div>
+                    <div class="hc-row top"><span class="t">[1] 远程办公申请</span><span class="track"><i class="fill" style="width:94%"></i></span><span class="p">0.94</span></div>
+                    <div class="hc-row"><span class="t">[2] 考勤与弹性打卡</span><span class="track"><i class="fill" style="width:81%"></i></span><span class="p">0.81</span></div>
+                    <div class="hc-row"><span class="t">[3] 年假制度</span><span class="track"><i class="fill" style="width:32%"></i></span><span class="p">0.32</span></div>
+                    <div class="hc-label mt">回答（带引用）</div>
+                    <div class="hc-ans">提前 3 个工作日在 OA 提交申请，经直属主管和 HR 审批，每周最多 2 天<span class="cite">[1]</span></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ================= 01 为什么需要 RAG ================= -->
+    <section class="sec" id="sec-1">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>01</b><i></i><span>为什么需要 RAG</span></div>
+                <h2>闭卷考试 vs 开卷考试</h2>
+                <p class="lead">模型的知识封在参数里：训练完就冻结、会过时，更不知道你公司的制度、产品文档和昨天的工单。RAG 不改模型，只是在回答前先「翻书」——把相关资料找出来、摊在模型面前，再让它照着答。</p>
+            </div>
+            <div class="demo-card reveal" id="openbookDemo">
+                <div class="dc-head"><span class="dc-title">同一个问题：闭卷作答 vs 开卷作答</span><span class="dc-meta">示意对话</span></div>
+                <div class="ob-body">
+                    <div class="ob-q"><span class="ob-q-label">提问</span><span class="ob-q-text">我们公司 2025 年的年假有几天？</span></div>
+                    <div class="ob-toggle-row">
+                        <span class="ob-tg-label">RAG 知识库</span>
+                        <button class="ob-switch" id="obSwitch" role="switch" aria-checked="false" type="button"><i></i><span id="obSwText">关闭 · 闭卷</span></button>
+                        <span class="ob-hint">点一下开关，看回答怎么变</span>
+                    </div>
+                    <div class="ob-answer off" id="obAnswer"></div>
+                    <div class="ob-src" id="obSrc"></div>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>RAG 不是「让模型记住更多」，而是「让模型答之前先看一眼资料」。知识放在模型外面，改文档就生效，还能给出引用、能审计——这是它和微调最本质的区别。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 02 全流程 ================= -->
+    <section class="sec" id="sec-2">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>02</b><i></i><span>全流程一览</span></div>
+                <h2>一句话说清：RAG 的三条管线</h2>
+                <p class="lead">RAG = <strong>Retrieve</strong>（检索）+ <strong>Augment</strong>（增强）+ <strong>Generate</strong>（生成）。拆开看是两条管线：<strong>离线索引</strong>把文档切成块、变成向量存进向量库；<strong>在线问答</strong>把问题向量化、检索、重排、拼进 Prompt、生成带引用的回答。点每个环节看它在做什么。</p>
+            </div>
+            <div class="demo-card reveal arch-card" id="ragPipe">
+                <div class="pipe-row">
+                    <span class="pipe-tag offline">离线索引</span>
+                    <div class="pipe-nodes">
+                        <button class="arch-node" data-k="doc" type="button">文档</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="chunk" type="button">切块 Chunk</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="embed" type="button">向量化</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="store" type="button">向量库</button>
+                    </div>
+                </div>
+                <div class="pipe-row">
+                    <span class="pipe-tag online">在线问答</span>
+                    <div class="pipe-nodes">
+                        <button class="arch-node" data-k="query" type="button">问题</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="retrieve" type="button">检索 Top-k</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="rerank" type="button">重排 Rerank</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="prompt" type="button">拼 Prompt</button><span class="arch-arrow">→</span>
+                        <button class="arch-node" data-k="llm" type="button">生成 + 引用</button>
+                    </div>
+                </div>
+                <div class="arch-detail" id="pipeDetail"></div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>离线管线决定「库里有什么、找不找得到」；在线管线决定「找得准不准、答得好不好」。搭 RAG 的大部分功夫花在离线：文档质量、切块策略、更新机制。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 03 切块 ================= -->
+    <section class="sec" id="sec-3">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>03</b><i></i><span>第一步 · 离线索引</span></div>
+                <h2>切块 Chunking：一块讲一件事</h2>
+                <p class="lead">文档太长，没法整篇塞给模型，也没法整篇做检索。先把它切成 200–800 字的小块（chunk），相邻块留一点重叠，避免关键句正好落在切缝上。拖滑块看看块数和边界怎么变。</p>
+            </div>
+            <div class="demo-card reveal" id="chunkDemo">
+                <div class="dc-head"><span class="dc-title">拖动滑块，看一段《差旅制度》被切成几块</span><span class="dc-meta">按句子边界切分 · 示意</span></div>
+                <div class="ck-body">
+                    <div class="ck-ctls">
+                        <div class="ck-ctl">
+                            <div class="ctl-row"><span class="ctl-name">块大小（字）</span><span class="ctl-val" id="ckSizeVal">100</span></div>
+                            <input type="range" id="ckSize" min="60" max="160" step="10" value="100" aria-label="块大小">
+                            <p class="ctl-desc">块越大，一块里混的主题越多；越小，越容易把一句话切断。</p>
+                        </div>
+                        <div class="ck-ctl">
+                            <div class="ctl-row"><span class="ctl-name">重叠（字）</span><span class="ctl-val" id="ckOverlapVal">20</span></div>
+                            <input type="range" id="ckOverlap" min="0" max="60" step="10" value="20" aria-label="重叠">
+                            <p class="ctl-desc">相邻块重叠一部分，避免关键句正好落在切缝上（黄色为重叠句）。</p>
+                        </div>
+                    </div>
+                    <div class="ck-stats" id="ckStats"></div>
+                    <div class="ck-list" id="ckList"></div>
+                    <p class="ck-hint" id="ckHint"></p>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>切块是 RAG 里最不起眼、但最影响效果的一步：<strong>一块讲一件事</strong>最好。常见做法是 200–800 字一块、重叠 10%–20%，再按标题/段落等结构切；块太大检索不准，太小丢上下文。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 04 检索 ================= -->
+    <section class="sec" id="sec-4">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>04</b><i></i><span>第二步 · 在线检索</span></div>
+                <h2>向量检索，以及为什么还要关键词</h2>
+                <p class="lead">问题也被变成向量，和库里每个块的向量算余弦相似度，取最像的 k 个。但纯向量有个短板：语义相近、关键词不对的块容易排到前面。所以工业界通常再加一路关键词检索，两路合并——这就是<strong>混合检索</strong>。</p>
+            </div>
+            <div class="demo-card reveal" id="retrievalDemo">
+                <div class="dc-head">
+                    <span class="dc-title">选一个问题，看 8 个文档块怎么排序</span>
+                    <div class="seg" id="retMode">
+                        <button class="seg-btn on" data-mode="vector" type="button">向量检索</button>
+                        <button class="seg-btn" data-mode="keyword" type="button">关键词</button>
+                        <button class="seg-btn" data-mode="hybrid" type="button">混合</button>
+                    </div>
+                </div>
+                <div class="rt-body">
+                    <div class="rt-q-row" id="rtQs"></div>
+                    <div class="rt-ctl"><span>Top-k</span><input type="range" id="rtK" min="1" max="5" step="1" value="3" aria-label="Top-k"><b id="rtKVal">3</b><span class="rt-ctl-hint">只把排名前 k 的块交给下一步</span></div>
+                    <div class="rt-list" id="rtList"></div>
+                    <div class="rt-note" id="rtNote"></div>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>向量检索擅长「意思相近」，关键词检索擅长「精确命中」（型号、人名、专有名词）。混合检索（如 0.55×向量分 + 0.45×关键词分，或 RRF 融合）是性价比最高的提效手段之一，再往上一层是 <strong>rerank</strong> 精排。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 05 拼 Prompt ================= -->
+    <section class="sec" id="sec-5">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>05</b><i></i><span>第三步 · 增强</span></div>
+                <h2>拼 Prompt：塞几段？超预算了吗？</h2>
+                <p class="lead">检索回来的片段不能一股脑全塞给模型：上下文窗口按 token 计费，塞太多又贵、又容易「中间迷失」。用 Top-k 和预算两个旋钮控制塞多少，再把系统提示、片段、问题拼成最终 Prompt。</p>
+            </div>
+            <div class="demo-card reveal" id="promptDemo">
+                <div class="dc-head"><span class="dc-title">拼出最终 Prompt：看它长什么样、花了多少 token</span><span class="dc-meta">token 为示意估算（1 字 ≈ 1.4 token）</span></div>
+                <div class="pb-body">
+                    <div class="rt-q-row" id="pbQs"></div>
+                    <div class="pb-ctls">
+                        <div class="pb-ctl"><span class="ctl-name">Top-k</span><input type="range" id="pbK" min="1" max="6" step="1" value="3" aria-label="Top-k"><b class="ctl-val" id="pbKVal">3</b></div>
+                        <div class="pb-ctl"><span class="ctl-name">上下文预算（token）</span><input type="range" id="pbBudget" min="300" max="900" step="50" value="450" aria-label="预算"><b class="ctl-val" id="pbBudgetVal">450</b></div>
+                    </div>
+                    <div class="pb-bar" id="pbBar"></div>
+                    <div class="pb-meta" id="pbMeta"></div>
+                    <p class="pb-warn" id="pbWarn"></p>
+                    <div class="pb-prompt" id="pbPrompt"></div>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>Prompt 的骨架是：<strong>系统提示（只根据资料回答、给引用、不知道就说不知道）+ 编号资料 + 用户问题</strong>。Top-k 不是越大越好：3–5 段、每段 300–500 字，通常比塞 20 段效果更好、也更便宜。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 06 生成与引用 ================= -->
+    <section class="sec" id="sec-6">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>06</b><i></i><span>第四步 · 生成</span></div>
+                <h2>生成回答，点引用回溯原文</h2>
+                <p class="lead">模型只看你给的资料来回答，并用 [1][2] 标出依据来自哪一段。点引用能回溯到原文；资料里没有的，就该老实说「没有提到」——而不是编。试试两个问题，一个查得到、一个查不到。</p>
+            </div>
+            <div class="demo-card reveal" id="genDemo">
+                <div class="dc-head"><span class="dc-title">生成回答，点引用回溯原文</span><span class="dc-meta">示意对话</span></div>
+                <div class="ga-body">
+                    <div class="rt-q-row" id="gaQs"></div>
+                    <div class="ga-actions"><button class="btn-primary btn-sm" id="gaBtn" type="button">生成回答</button><span class="ga-status" id="gaStatus"></span></div>
+                    <div class="ga-answer" id="gaAnswer"></div>
+                    <div class="ga-srcs" id="gaSrcs"></div>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>「带引用」和「找不到就拒答」是 RAG 的两个安全阀：引用让答案可核查，阈值让模型别硬编。相似度低于阈值（比如 0.5）时，正确做法是直接说「资料里没有提到」，而不是降低标准凑一个答案。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 07 故障排查 ================= -->
+    <section class="sec" id="sec-7">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>07</b><i></i><span>实战 · 故障排查</span></div>
+                <h2>RAG 答不好？先看这几个症状</h2>
+                <p class="lead">RAG 搭起来容易，答得好难。答非所问、新文档搜不到、有资料还是编、太慢太贵……点一下症状，看原因和修法。</p>
+            </div>
+            <div class="demo-card reveal" id="tsDemo">
+                <div class="dc-head"><span class="dc-title">点一个症状，看原因和修法</span><span class="dc-meta">常见故障</span></div>
+                <div class="ts-body">
+                    <div class="ts-tabs" id="tsTabs"></div>
+                    <div class="ts-card" id="tsCard"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= 08 什么时候用 ================= -->
+    <section class="sec" id="sec-8">
+        <div class="sec-inner">
+            <div class="sec-head reveal">
+                <div class="kicker"><b>08</b><i></i><span>选型 · 什么时候用</span></div>
+                <h2>RAG、微调、工具调用，各管什么？</h2>
+                <p class="lead">RAG 不是万能锤。知识经常更新 → RAG；要改说话风格或行为 → 微调；要查实时数据、执行操作 → 工具调用；文档很少 → 直接塞进长上下文更省事。点场景看建议。</p>
+            </div>
+            <div class="demo-card reveal" id="decDemo">
+                <div class="dc-head"><span class="dc-title">你的需求，该用哪一招？</span><span class="dc-meta">点场景看建议</span></div>
+                <div class="dec-body">
+                    <div class="ts-tabs" id="decTabs"></div>
+                    <div class="dec-card" id="decCard"></div>
+                </div>
+            </div>
+            <div class="callout reveal">
+                <div class="callout-title">划重点</div>
+                <p>一句话记住：<strong>RAG 管「知道」，微调管「会做」，工具管「能做」，长上下文管「资料少」</strong>。真实系统里它们经常一起用：先 RAG 找资料，再让模型调工具算一算，最后按固定格式回答。</p>
+            </div>
+        </div>
+    </section>
+
+    <footer class="foot">
+        <span><a href="../index.html" style="color:#8496b3;text-decoration:none;border-bottom:1px dashed rgba(140,170,220,.35);">← 系列首页</a> · RAG 原理 · 交互式图解</span>
+        <span>单文件纯前端 · 所有向量、分数与对话均为教学示意</span>
+    </footer>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    document.documentElement.classList.add('js');
+    /* ================= 工具 ================= */
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+    const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (new URLSearchParams(location.search).has('still')) document.body.classList.add('still');
+
+    /* ================= 滚动进度 / 目录高亮 / 渐入 ================= */
+    (function scrollUI() {
+        const bar = $('#scrollBar');
+        const onScroll = () => { const h = document.documentElement.scrollHeight - innerHeight; bar.style.width = (clamp(scrollY / Math.max(h, 1)) * 100) + '%'; };
+        addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+        const links = $$('.toc a');
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.dataset.t === en.target.id)); }), { rootMargin: '-42% 0px -52% 0px' });
+            $$('section.sec').forEach(s => io.observe(s));
+            const rio = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); rio.unobserve(en.target); } }), { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
+            $$('.reveal').forEach(el => rio.observe(el));
+        } else {
+            $$('.reveal').forEach(el => el.classList.add('in'));
+        }
+    })();
+
+    /* ================= 共享语料（示意）：8 个文档块 + 3 个问题 ================= */
+    const CHUNKS = [
+        { id: 1, title: '年假制度', text: '员工入职满 1 年可享 15 天带薪年假，满 5 年 20 天，满 10 年 25 天；年假可跨年顺延至次年 3 月底。', vec: [0.92, 0.05, 0.10, 0.15, 0.20, 0.05] },
+        { id: 2, title: '差旅住宿报销', text: '出差住宿按城市分级报销：一线城市每晚不超过 600 元，二线 450 元，其他城市 350 元；需提供增值税发票。', vec: [0.05, 0.92, 0.08, 0.05, 0.15, 0.05] },
+        { id: 3, title: '远程办公申请', text: '远程办公需提前 3 个工作日在 OA 提交申请，经直属主管和 HR 审批通过后生效，每周最多 2 天。', vec: [0.08, 0.05, 0.74, 0.30, 0.05, 0.05] },
+        { id: 4, title: '考勤与弹性打卡', text: '弹性打卡时间为 8:30–10:00 到岗，工作满 8 小时即可下班；每月允许 3 次忘打卡补签。', vec: [0.08, 0.05, 0.87, 0.15, 0.05, 0.05] },
+        { id: 5, title: '加班与调休', text: '工作日加班按 1.5 倍计调休，周末 2 倍，法定节假日 3 倍；调休需在 3 个月内使用。', vec: [0.05, 0.05, 0.15, 0.85, 0.20, 0.05] },
+        { id: 6, title: '薪资发放', text: '薪资每月 10 日发放，遇节假日提前；绩效奖金按季度核算，随次月工资发放。', vec: [0.05, 0.10, 0.05, 0.10, 0.90, 0.05] },
+        { id: 7, title: '内推奖励', text: '内部推荐候选人入职满 3 个月，推荐人可获 3000 元奖励；技术岗位 5000 元。', vec: [0.05, 0.05, 0.05, 0.05, 0.35, 0.85] },
+        { id: 8, title: '培训预算', text: '每位员工每年有 2000 元培训预算，可用于课程、书籍和认证考试，需提前在系统申请。', vec: [0.10, 0.20, 0.10, 0.05, 0.10, 0.60] }
+    ];
+    const QUERIES = [
+        { q: '年假有几天？', vec: [0.95, 0.05, 0.05, 0.05, 0.10, 0.05], kws: ['年假', '几天'] },
+        { q: '出差住宿能报多少？', vec: [0.05, 0.95, 0.10, 0.05, 0.10, 0.05], kws: ['出差', '住宿', '报销'] },
+        { q: '远程办公怎么申请？', vec: [0.08, 0.05, 0.86, 0.15, 0.05, 0.05], kws: ['远程', '办公', '申请'] }
+    ];
+    function cosine(a, b) {
+        let d = 0, na = 0, nb = 0;
+        for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+        return d / (Math.sqrt(na) * Math.sqrt(nb) || 1);
+    }
+    /* ================= 01 闭卷 vs 开卷 ================= */
+    (function openbookDemo() {
+        const sw = $('#obSwitch'), swText = $('#obSwText'), ans = $('#obAnswer'), src = $('#obSrc');
+        let on = false;
+        function render() {
+            sw.classList.toggle('on', on);
+            sw.setAttribute('aria-checked', on ? 'true' : 'false');
+            swText.textContent = on ? '开启 · 开卷' : '关闭 · 闭卷';
+            ans.className = 'ob-answer ' + (on ? 'on' : 'off');
+            if (!on) {
+                ans.innerHTML = '<span class="ob-badge">✕ 闭卷作答 · 无依据</span>' +
+                    '<div class="ob-text">一般公司的年假是 <span class="bad">5 天</span>，工作满一年后可以享受带薪年假；具体天数建议咨询 HR 或查看员工手册。</div>' +
+                    '<div class="ob-foot">模型在编：它没有你们公司的制度文件，只能用训练数据里的「一般情况」拼一个像样的答案——听着很对，但和贵公司的 15 天对不上。</div>';
+                src.className = 'ob-src';
+                src.innerHTML = '';
+            } else {
+                ans.innerHTML = '<span class="ob-badge">✓ 开卷作答 · 有据可查</span>' +
+                    '<div class="ob-text">根据《员工手册（2025 版）》第 4.2 条：入职满 1 年的员工每年享有 <span class="good">15 天</span>带薪年假，满 5 年 20 天，满 10 年 25 天<span class="cite" data-cite="1">[1]</span>。</div>' +
+                    '<div class="ob-foot">同样的模型，只是回答前先检索到了制度原文——数字对了，还标出了出处。</div>';
+                src.className = 'ob-src show';
+                src.innerHTML = '<div class="ob-src-card"><span><b>《员工手册（2025 版）》· 4.2 年假</b><br>员工入职满 1 年可享 15 天带薪年假，满 5 年 20 天，满 10 年 25 天；年假可跨年顺延至次年 3 月底。</span><span class="ob-sim">相似度 0.92</span></div>';
+            }
+        }
+        sw.addEventListener('click', () => { on = !on; render(); });
+        render();
+    })();
+
+    /* ================= 02 全流程 ================= */
+    (function ragPipeDemo() {
+        const PIPE = {
+            doc: { title: '① 文档：把资料收集起来', desc: '公司制度、产品手册、FAQ、工单、网页……任何要「查」的东西都是原料。先清洗：去重、去掉过期版本、解决互相矛盾的说法——垃圾进，垃圾出。', shape: 'PDF / Word / 网页 / 数据库 → 纯文本', note: '文档质量决定 RAG 效果的上限' },
+            chunk: { title: '② 切块 Chunk：一块讲一件事', desc: '把长文档切成 200–800 字的小段，相邻块留 10%–20% 重叠，避免关键句被切缝截断。可按标题、段落、句子等结构切。', shape: '长文档 → [块 1, 块 2, … 块 n]', note: '块太大混主题、太小丢上下文' },
+            embed: { title: '③ 向量化 Embedding', desc: '用 Embedding 模型把每个块变成一个向量（常见 1024 / 1536 维）。意思相近的块，向量方向也相近。', shape: '文本块 → [0.12, -0.08, …]', note: '问题和文档块要用同一个 Embedding 模型' },
+            store: { title: '④ 向量库', desc: '存向量 + 原文 + 元数据（来源、更新时间、权限），并建近似最近邻索引（HNSW / IVF 等），让「找最像的 k 个」足够快。', shape: '[向量, 原文, 元数据] → 可检索索引', note: '权限也要进元数据：谁能看什么，检索时就该过滤' },
+            query: { title: '⑤ 问题：先改写再检索', desc: '用户的口语问题往往不适合直接检索（「那个报销咋弄」）。常见做法是先做改写/扩展（补全指代、拆成多个子问题），再去检索。', shape: '用户问题 → 检索查询', note: '多轮对话里这一步很关键：先把「它」补全成具体名词' },
+            retrieve: { title: '⑥ 检索 Top-k', desc: '问题向量化后，去向量库找最相似的 k 个块（k 常见 3–10）；也可以同时跑一路关键词检索，做混合检索。', shape: '查询向量 → Top-k 块', note: 'k 太小漏召回，太大引入噪音、撑爆上下文' },
+            rerank: { title: '⑦ 重排 Rerank（可选但很值）', desc: '用更精细的交叉编码器把「问题 + 候选块」成对打分、重新排序，把真正相关的顶上来。先粗筛 50 再精排到 5，是常见组合。', shape: 'Top-k 候选 → 重新排序', note: '比向量检索准，但更慢更贵，所以放在粗筛之后' },
+            prompt: { title: '⑧ 拼 Prompt：把资料摊在桌上', desc: '系统提示（只根据资料回答、给引用、不知道就说不知道）+ 编号资料 + 用户问题。控制塞进去的段数和长度。', shape: '系统提示 + [1]…[k] 资料 + 问题', note: '资料要编号，回答才能引用 [1][2]' },
+            llm: { title: '⑨ 生成 + 引用：开卷答题', desc: '模型基于上下文作答，并在句末标注引用；资料里没有的，应回答「没有提到」。低于相似度阈值时直接拒答，不硬编。', shape: 'Prompt → 回答 + [1][2]', note: '「带引用」和「找不到就拒答」是两个安全阀' }
+        };
+        const detail = $('#pipeDetail');
+        function show(k) {
+            const d = PIPE[k];
+            detail.innerHTML = '<div class="ad-title">' + d.title + '</div><p class="ad-desc">' + d.desc + '</p><div class="ad-meta"><span class="ad-shape">' + d.shape + '</span><span class="ad-note">' + d.note + '</span></div>';
+            $$('#ragPipe .arch-node').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+        }
+        $('#ragPipe').addEventListener('click', e => {
+            const btn = e.target.closest('.arch-node');
+            if (btn) show(btn.dataset.k);
+        });
+        show('retrieve');
+    })();
+    /* ================= 03 切块 ================= */
+    (function chunkDemo() {
+        const SENTS = [
+            '第一条 为规范公司差旅管理，结合实际情况制定本制度。',
+            '第二条 员工出差前须在 OA 提交出差申请，经直属主管审批。',
+            '第三条 出差住宿按城市分级报销：一线城市每晚不超过 600 元。',
+            '第四条 二线城市住宿标准为每晚 450 元，其他城市为 350 元。',
+            '第五条 市内交通费实报实销，单次超过 200 元需附说明。',
+            '第六条 高铁二等座、经济舱机票可凭票报销，需提前审批。',
+            '第七条 出差补贴按天计算，每天 100 元，随差旅报销一并发放。',
+            '第八条 报销须在出差结束后 15 个工作日内提交，逾期需说明原因。',
+            '第九条 所有报销需提供增值税发票，发票抬头为公司全称。',
+            '第十条 住宿费发票须与出差日期、地点一致，否则不予报销。',
+            '第十一条 本制度自 2025 年 1 月 1 日起执行，由财务部负责解释。',
+            '第十二条 此前发布的差旅规定与本制度不一致的，以本制度为准。'
+        ];
+        const sizeEl = $('#ckSize'), ovEl = $('#ckOverlap');
+        const sizeVal = $('#ckSizeVal'), ovVal = $('#ckOverlapVal');
+        const statsEl = $('#ckStats'), listEl = $('#ckList'), hintEl = $('#ckHint');
+        function chunkify(size, overlap) {
+            const ovS = overlap <= 0 ? 0 : Math.max(1, Math.round(overlap / 28));
+            const out = [];
+            let i = 0, guard = 0;
+            while (i < SENTS.length && guard++ < 80) {
+                let j = i, len = 0;
+                while (j < SENTS.length && (len < size || j === i)) { len += SENTS[j].length; j++; }
+                out.push({ from: i, to: j, len });
+                if (j >= SENTS.length) break;
+                i = Math.max(i + 1, j - ovS);
+            }
+            return out;
+        }
+        function render() {
+            const size = parseInt(sizeEl.value, 10), ov = parseInt(ovEl.value, 10);
+            sizeVal.textContent = String(size);
+            ovVal.textContent = String(ov);
+            const chunks = chunkify(size, ov);
+            const lens = chunks.map(c => c.len);
+            const avg = Math.round(lens.reduce((a, b) => a + b, 0) / chunks.length);
+            statsEl.innerHTML = '共 <b>' + chunks.length + '</b> 块 · 平均 <b>' + avg + '</b> 字 · 最长 <b>' + Math.max.apply(null, lens) + '</b> 字 · 最短 <b>' + Math.min.apply(null, lens) + '</b> 字';
+            let html = '';
+            chunks.forEach((c, ci) => {
+                const prevTo = ci > 0 ? chunks[ci - 1].to : 0;
+                let text = '';
+                for (let k = c.from; k < c.to; k++) {
+                    const isOv = ci > 0 && k < prevTo;
+                    text += isOv ? '<span class="ck-ov">' + esc(SENTS[k]) + '</span>' : esc(SENTS[k]);
+                }
+                html += '<div class="ck-chunk"><div class="ck-chead"><span><b>块 #' + (ci + 1) + '</b> · 第 ' + (c.from + 1) + '–' + c.to + ' 句</span><span>' + c.len + ' 字</span></div><div class="ck-ctext">' + text + '</div></div>';
+            });
+            listEl.innerHTML = html;
+            let hint;
+            if (size < 80) hint = '块偏小：一句话可能被切成两半，检索到的片段缺少上下文。';
+            else if (size > 130) hint = '块偏大：一个块里混进了好几条条款，检索时主题不聚焦、排序容易不准。';
+            else hint = '大小适中：一个块基本只讲一条制度，检索更精准。';
+            if (ov === 0 && chunks.length > 1) hint += ' 重叠为 0：正好落在切缝上的句子会被切断，建议加 10%–20% 重叠。';
+            hintEl.textContent = hint;
+        }
+        sizeEl.addEventListener('input', render);
+        ovEl.addEventListener('input', render);
+        render();
+    })();
+
+    /* ================= 04 检索 ================= */
+    (function retrievalDemo() {
+        const state = { q: 0, mode: 'vector', k: 3 };
+        const qsEl = $('#rtQs'), listEl = $('#rtList'), noteEl = $('#rtNote'), kEl = $('#rtK'), kVal = $('#rtKVal');
+        const RT_HINTS = {
+            2: {
+                vector: '看：纯向量把语义相近的「考勤与弹性打卡」排到了第一，可它根本没提「远程办公申请」。',
+                keyword: '关键词检索：只有「远程办公申请」同时命中了 远程 / 办公 / 申请。',
+                hybrid: '混合之后，「远程办公申请」回到第一 ✓ —— 这就是工业界常用混合检索的原因。'
+            }
+        };
+        qsEl.innerHTML = QUERIES.map((x, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(x.q) + '</button>').join('');
+
+        function kwCount(text, kws) {
+            let n = 0;
+            kws.forEach(kw => { let idx = 0; while ((idx = text.indexOf(kw, idx)) >= 0) { n++; idx += kw.length; } });
+            return n;
+        }
+        function scoreAll() {
+            const q = QUERIES[state.q];
+            const vec = CHUNKS.map(c => cosine(q.vec, c.vec));
+            const hits = CHUNKS.map(c => kwCount(c.title + ' ' + c.text, q.kws));
+            const maxHit = Math.max.apply(null, hits) || 1;
+            const kw = hits.map(h => h / maxHit);
+            return CHUNKS.map((c, i) => {
+                let s;
+                if (state.mode === 'vector') s = vec[i];
+                else if (state.mode === 'keyword') s = kw[i];
+                else s = 0.55 * vec[i] + 0.45 * kw[i];
+                return { c, i, s, vec: vec[i], hits: hits[i], kw: kw[i] };
+            });
+        }
+        function render() {
+            const rows = scoreAll().sort((a, b) => b.s - a.s || a.i - b.i);
+            const max = Math.max.apply(null, rows.map(r => r.s)) || 1;
+            kVal.textContent = String(state.k);
+            listEl.innerHTML = rows.map((r, ri) => {
+                const hit = ri < state.k;
+                const val = state.mode === 'keyword' ? (r.hits + ' 次命中') : r.s.toFixed(2);
+                const sub = r.c.text.slice(0, 30) + '…';
+                return '<div class="rt-row' + (hit ? ' hit' : '') + '"><span class="rt-rank">' + (ri + 1) + '</span><span class="rt-main"><div class="rt-title">' + esc(r.c.title) + '</div><div class="rt-sub">' + esc(sub) + '</div></span><span class="rt-track"><i class="rt-fill" style="width:' + (Math.max(0, r.s) / max * 100).toFixed(1) + '%"></i></span><span class="rt-val">' + val + '</span></div>';
+            }).join('');
+            const base = state.mode === 'vector'
+                ? '向量检索：问题与每个块的「示意向量」算余弦相似度，越接近 1 越相关。'
+                : (state.mode === 'keyword'
+                    ? '关键词检索：数一数问题里的词在块里出现了几次（BM25 的简化示意）。'
+                    : '混合检索：0.55 × 向量分 + 0.45 × 关键词分，再排序。');
+            const hint = RT_HINTS[state.q] ? RT_HINTS[state.q][state.mode] : '';
+            noteEl.innerHTML = base + (hint ? ' <b>' + hint + '</b>' : '');
+        }
+        qsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            state.q = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', qsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        $('#retMode').addEventListener('click', e => {
+            const b = e.target.closest('.seg-btn');
+            if (!b) return;
+            state.mode = b.dataset.mode;
+            $$('#retMode .seg-btn').forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        kEl.addEventListener('input', () => { state.k = parseInt(kEl.value, 10); render(); });
+        render();
+    })();
+    /* ================= 05 拼 Prompt ================= */
+    (function promptDemo() {
+        const SYS = '你是星河科技的 HR 助手。只根据【资料】回答；资料里没有的，就回答「资料里没有提到」。回答末尾用 [编号] 标注引用来源。';
+        const state = { q: 2, k: 3, budget: 450 };
+        const qsEl = $('#pbQs'), kEl = $('#pbK'), bEl = $('#pbBudget'), kVal = $('#pbKVal'), bVal = $('#pbBudgetVal');
+        const promptEl = $('#pbPrompt'), barEl = $('#pbBar'), metaEl = $('#pbMeta'), warnEl = $('#pbWarn');
+        qsEl.innerHTML = QUERIES.map((x, i) => '<button class="chip-btn' + (i === state.q ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(x.q) + '</button>').join('');
+        function topFor(qi) {
+            return CHUNKS.map(c => ({ c, s: cosine(QUERIES[qi].vec, c.vec) })).sort((a, b) => b.s - a.s).slice(0, 6);
+        }
+        function render() {
+            const q = QUERIES[state.q];
+            const top = topFor(state.q).slice(0, state.k);
+            const docs = top.map((t, i) => '[' + (i + 1) + '] ' + t.c.title + '：' + t.c.text).join('\n');
+            const sysLen = SYS.length, docsLen = docs.length, qLen = q.q.length, labelsLen = 30;
+            const totalChars = sysLen + docsLen + qLen + labelsLen;
+            const tokens = Math.round(totalChars * 1.4);
+            kVal.textContent = String(state.k);
+            bVal.textContent = String(state.budget);
+
+            let html = '<span class="pb-sys">【系统】' + esc(SYS) + '</span>\n\n<span class="pb-doc">【资料】</span>\n';
+            top.forEach((t, i) => {
+                html += '<span class="pb-idx">[' + (i + 1) + ']</span> <span class="pb-doc">' + esc(t.c.title) + '：' + esc(t.c.text) + '</span>（相似度 ' + t.s.toFixed(2) + '）\n';
+            });
+            html += '\n<span class="pb-q">【问题】' + esc(q.q) + '</span>';
+            promptEl.innerHTML = html;
+
+            const sysTok = Math.round(sysLen * 1.4), docTok = Math.round((docsLen + labelsLen) * 1.4), qTok = Math.round(qLen * 1.4);
+            const over = tokens - state.budget;
+            const maxTok = over > 0 ? tokens : state.budget;
+            const segs = [
+                { cls: 'sys', name: '系统', tok: sysTok },
+                { cls: 'doc', name: '资料', tok: docTok },
+                { cls: 'q', name: '问题', tok: qTok }
+            ];
+            let bar = '';
+            segs.forEach(sg => {
+                const w = sg.tok / maxTok * 100;
+                bar += '<span class="pb-seg ' + sg.cls + '" style="width:' + w.toFixed(1) + '%">' + (w > 9 ? sg.name + ' ' + sg.tok : '') + '</span>';
+            });
+            if (over > 0) {
+                // 超出部分按「从预算线到结尾」叠一层斜纹，真实反映超了多大比例
+                const lw = state.budget / tokens * 100, ww = over / tokens * 100;
+                bar += '<span class="pb-over" style="left:' + lw.toFixed(1) + '%;width:' + ww.toFixed(1) + '%">' + (ww > 9 ? '超出 ' + over : '') + '</span>';
+            } else {
+                bar += '<span class="pb-seg" style="flex:1;background:transparent;color:#5a6c88;font-weight:600">预算余量 ' + (state.budget - tokens) + ' token</span>';
+            }
+            barEl.innerHTML = bar;
+            metaEl.innerHTML = '<span>合计 ≈ <b>' + tokens + '</b> token ｜ 预算 <b>' + state.budget + '</b> token</span><span>系统 ' + sysTok + ' · 资料 ' + docTok + ' · 问题 ' + qTok + '</span>';
+            warnEl.textContent = over > 0
+                ? '⚠ 超出预算 ' + over + ' token：会被截断或变贵。建议减小 Top-k，或先压缩 / 摘要片段再塞。'
+                : (state.k >= 6 ? '提示：Top-k 拉满到 6 段时，上下文已经明显变长——资料不是越多越好。' : '');
+        }
+        qsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            state.q = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', qsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        kEl.addEventListener('input', () => { state.k = parseInt(kEl.value, 10); render(); });
+        bEl.addEventListener('input', () => { state.budget = parseInt(bEl.value, 10); render(); });
+        render();
+    })();
+
+    /* ================= 06 生成与引用 ================= */
+    (function genDemo() {
+        const DATA = [
+            {
+                q: '远程办公怎么申请？',
+                found: true,
+                badge: '✓ 有依据 · 带引用',
+                parts: [
+                    { t: '远程办公需要提前 3 个工作日在 OA 提交申请，经直属主管和 HR 审批通过后生效，每周最多 2 天' },
+                    { t: '[1]', cite: 1 },
+                    { t: '；远程办公当天仍需遵守弹性打卡时间' },
+                    { t: '[2]', cite: 2 },
+                    { t: '。' }
+                ],
+                status: '检索到 2 个相关块（0.94 / 0.81）→ 基于资料作答',
+                srcs: [
+                    { n: 1, title: '远程办公申请', sim: '相似度 0.94', text: '远程办公需提前 3 个工作日在 OA 提交申请，经直属主管和 HR 审批通过后生效，每周最多 2 天。' },
+                    { n: 2, title: '考勤与弹性打卡', sim: '相似度 0.81', text: '弹性打卡时间为 8:30–10:00 到岗，工作满 8 小时即可下班；每月允许 3 次忘打卡补签。' }
+                ]
+            },
+            {
+                q: '公司食堂几点开饭？',
+                found: false,
+                badge: '⚠ 未找到依据 · 拒答',
+                parts: [{ t: '资料里没有提到公司食堂的信息，我无法回答。建议咨询行政部。' }],
+                status: '最高相似度 0.31 < 阈值 0.5 → 拒答，不硬编',
+                srcs: [
+                    { n: 1, title: '年假制度', sim: '相似度 0.31 · 低于阈值', text: '员工入职满 1 年可享 15 天带薪年假，满 5 年 20 天，满 10 年 25 天……', low: true },
+                    { n: 2, title: '培训预算', sim: '相似度 0.22 · 低于阈值', text: '每位员工每年有 2000 元培训预算，可用于课程、书籍和认证考试……', low: true }
+                ]
+            }
+        ];
+        const state = { cur: 0, typing: false, timer: 0 };
+        const qsEl = $('#gaQs'), btn = $('#gaBtn'), statusEl = $('#gaStatus'), ansEl = $('#gaAnswer'), srcEl = $('#gaSrcs');
+        qsEl.innerHTML = DATA.map((d, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.q) + '</button>').join('');
+        function reset() {
+            clearInterval(state.timer);
+            state.typing = false;
+            btn.disabled = false;
+            ansEl.innerHTML = '<div class="ga-placeholder">点击「生成回答」，看模型怎么用检索到的资料作答、怎么标引用。</div>';
+            srcEl.innerHTML = '';
+            statusEl.textContent = '';
+        }
+        function paint(d, n) {
+            let left = n;
+            let html = '<span class="ga-badge ' + (d.found ? 'ok' : 'no') + '">' + d.badge + '</span><div class="ga-text">';
+            for (const p of d.parts) {
+                if (left <= 0) break;
+                const seg = p.t.slice(0, left);
+                left -= p.t.length;
+                html += p.cite ? '<span class="cite" data-cite="' + p.cite + '">' + esc(seg) + '</span>' : esc(seg);
+            }
+            html += '</div>';
+            ansEl.innerHTML = html;
+        }
+        function gen() {
+            const d = DATA[state.cur];
+            clearInterval(state.timer);
+            const total = d.parts.reduce((s, p) => s + p.t.length, 0);
+            let n = 0;
+            state.typing = true;
+            btn.disabled = true;
+            statusEl.textContent = '检索中…';
+            srcEl.innerHTML = '';
+            state.timer = setInterval(() => {
+                n += 2;
+                if (n >= total) {
+                    n = total;
+                    clearInterval(state.timer);
+                    state.typing = false;
+                    btn.disabled = false;
+                    statusEl.textContent = d.status;
+                    srcEl.innerHTML = d.srcs.map(s => '<div class="ga-src' + (s.low ? ' low' : '') + '" data-n="' + s.n + '"><b>[' + s.n + '] ' + esc(s.title) + ' <span class="sim">' + esc(s.sim) + '</span></b>' + esc(s.text) + '</div>').join('');
+                }
+                paint(d, n);
+            }, 24);
+        }
+        qsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            state.cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', qsEl).forEach(x => x.classList.toggle('on', x === b));
+            reset();
+        });
+        btn.addEventListener('click', gen);
+        ansEl.addEventListener('click', e => {
+            const c = e.target.closest('.cite');
+            if (!c) return;
+            const n = c.dataset.cite;
+            $$('.cite', ansEl).forEach(x => x.classList.toggle('on', x === c));
+            $$('.ga-src', srcEl).forEach(s => s.classList.toggle('hi', s.dataset.n === n));
+        });
+        reset();
+    })();
+    /* ================= 07 故障排查 ================= */
+    (function tsDemo() {
+        const TS = [
+            { name: '答非所问', cause: '检索回来的块和问题不相关：切块太大（一块混了多个主题）、Embedding 模型不适合中文，或者只用了单一检索方式。', fix: '把块切小到「一块讲一件事」；换中文效果好的 Embedding 模型；加关键词混合检索和 rerank；Top-k 从 3 提到 5–8 对比召回。', motto: '先怀疑检索，再怀疑模型：大多数「答得不好」其实是「没找对」。' },
+            { name: '新文档搜不到', cause: '向量库里的内容还是旧的：文档更新了，但没有重新切块、向量化、写入。', fix: '建立增量更新：文档变更 → 重新切块 → 重新向量化 → upsert；检索时可按「更新时间」加权，或把最新版本排在前面。', motto: '向量库不会自己变新：改完文档，要重新索引。' },
+            { name: '有资料还是编', cause: 'Prompt 没约束，或检索没命中却硬答。模型看到上下文里没有答案，还是会顺着「像对的」往下编。', fix: '系统提示写死「只根据资料回答，没有就说没有」；给相似度设阈值，低于阈值直接拒答；要求带 [编号] 引用，点不开引用就当没依据。', motto: 'Prompt 写死约束 + 相似度阈值 + 必须带引用，三道锁一起上。' },
+            { name: '太慢太贵', cause: 'Top-k 太大、片段太长、每次都把几十段塞进 Prompt，输入 token 暴涨。', fix: 'Top-k 控制在 3–5，单段控制在 300–500 字；先向量粗筛再 rerank 精排；高频问题加缓存。', motto: 'Top-k 3–5、单段 300–500 字：少而准，比多而全更便宜也更准。' },
+            { name: '中间的内容被忽略', cause: '「Lost in the middle」：上下文太长时，模型对中间位置的片段注意力更弱，关键信息夹在中间容易被跳过。', fix: '少塞一点、把最相关的放最前面；对长片段做摘要压缩；或按问题拆成多轮检索（Agentic RAG）。', motto: '上下文不是越长越好：重要的往前放，长的先压缩。' }
+        ];
+        const tabsEl = $('#tsTabs'), cardEl = $('#tsCard');
+        let cur = 0;
+        tabsEl.innerHTML = TS.map((t, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(t.name) + '</button>').join('');
+        function render() {
+            const t = TS[cur];
+            cardEl.innerHTML = '<div class="ts-title">症状：' + esc(t.name) + '</div>' +
+                '<p class="ts-line"><b>可能原因</b>　' + esc(t.cause) + '</p>' +
+                '<p class="ts-line fix"><b>怎么修</b>　' + esc(t.fix) + '</p>' +
+                '<p class="ts-motto">' + esc(t.motto) + '</p>';
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 08 选型 ================= */
+    (function decDemo() {
+        const DEC = [
+            { name: '制度/文档经常更新', rec: 'RAG', badge: 'green', tag: '知识放在模型外面', why: '知识在文档里，改完文档重新索引就生效，不用动模型参数；还能给引用、能审计。适合制度、产品手册、FAQ、工单这类经常变的资料。', motto: 'RAG 管「知道」：改文档 → 重新索引 → 立即生效。' },
+            { name: '想改说话风格 / 格式', rec: '微调 SFT', badge: 'violet', tag: '把行为教进参数', why: 'RAG 是给模型「开卷」，改不了它怎么说话。要固定语气、输出格式、领域黑话或固定流程，用指令数据微调更直接。', motto: '微调管「会做」：教语气、格式和套路，别指望它记新知识。' },
+            { name: '要查实时库存 / 下单', rec: '工具调用', badge: 'amber', tag: '让模型动手', why: 'RAG 只能查「已有的资料」，查不到实时数据库、也不能执行操作。这类需求用 Function Calling / 工具调用：模型决定调哪个接口、拿回结果再回答。', motto: '工具管「能做」：查数据库、调 API、下单——RAG 只能查资料。' },
+            { name: '文档很少（几十页内）', rec: '长上下文', badge: 'cyan', tag: '直接整篇塞进去', why: '资料少到能直接放进上下文窗口时，别急着搭 RAG：整篇塞进去最简单、效果也稳。等资料量大了、更新频繁了，再上 RAG。', motto: '少而短 → 直接塞进长上下文；多而变 → 再上 RAG。' }
+        ];
+        const tabsEl = $('#decTabs'), cardEl = $('#decCard');
+        let cur = 0;
+        tabsEl.innerHTML = DEC.map((d, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = DEC[cur];
+            cardEl.innerHTML = '<div class="dec-top"><span class="dec-rec ' + d.badge + '">' + d.rec + '</span><span class="dec-tag">' + esc(d.tag) + '</span></div><p class="dec-why">' + esc(d.why) + '</p><p class="ts-motto">' + esc(d.motto) + '</p>';
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+})();
+</script>
+</body>
+</html>
