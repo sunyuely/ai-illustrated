@@ -99,7 +99,7 @@
     }
 
     /* ---------- 专题卡片 ---------- */
-    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 14px 0 10px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; padding: 14px 0 10px; }
     .card {
         --accent: var(--cyan);
         --accent-2: var(--violet);
@@ -112,6 +112,7 @@
         animation: rise .7s cubic-bezier(.2, .7, .2, 1) both;
     }
     .card:nth-child(2) { --accent: var(--amber); --accent-2: var(--pink); animation-delay: .12s; }
+    .card:nth-child(3) { --accent: var(--green); --accent-2: var(--blue); animation-delay: .24s; }
     .card:hover {
         transform: translateY(-5px);
         border-color: color-mix(in srgb, var(--accent) 46%, transparent);
@@ -147,7 +148,7 @@
         box-shadow: 0 0 10px var(--accent);
     }
     .card-body { display: flex; flex-direction: column; flex: 1; padding: 24px 26px 26px; }
-    .card-title { margin: 0; color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1.45; letter-spacing: .2px; }
+    .card-title { margin: 0; color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1.45; letter-spacing: .2px; text-wrap: balance; }
     .card-desc { margin: 12px 0 0; font-size: 14.5px; line-height: 1.9; color: var(--muted); flex: 1; }
     .card-foot {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -169,7 +170,6 @@
         to { opacity: 1; transform: none; }
     }
     @media (max-width: 900px) {
-        .cards { grid-template-columns: 1fr; }
         .hero { padding: 62px 0 40px; }
     }
     @media (max-width: 560px) {
@@ -204,8 +204,8 @@
         <h1>把大模型拆开，<br><span class="grad">亲手玩一遍</span></h1>
         <p class="lead">不堆公式、不背术语。每篇用一个可以动手的小实验，把大模型的原理拆到你能讲给别人听——全部纯前端实现，离线也能看。</p>
         <div class="meta">
-            <span>2 个专题</span>
-            <span>16 个交互实验</span>
+            <span>3 个专题</span>
+            <span>24 个交互实验</span>
             <span>纯前端 · 离线可看</span>
         </div>
     </section>
@@ -234,6 +234,21 @@
             <div class="card-body">
                 <h2 class="card-title">大模型会胡说八道，那就让它开卷考试</h2>
                 <p class="card-desc">从切块、向量与关键词混合检索，到 Prompt 拼装、引用溯源和常见故障排查，看懂 RAG 的完整链路。</p>
+                <div class="card-foot">
+                    <span>8 个交互实验 · 约 10 分钟</span>
+                    <span class="card-cta">开始阅读 →</span>
+                </div>
+            </div>
+        </a>
+
+        <a class="card" href="agent/index.html">
+            <div class="cover">
+                <span class="cover-tag">AGENT · 工具调用</span>
+                <img src="assets/agent-hero.png" alt="Agent 与工具调用交互式图解预览" loading="lazy" />
+            </div>
+            <div class="card-body">
+                <h2 class="card-title">模型怎么学会自己动手？</h2>
+                <p class="card-desc">从纯聊天到工具调用：拆开 Agent 的最小循环、工具定义、调用协议、ReAct 与 Function Calling，以及出错、记忆和状态怎么处理。</p>
                 <div class="card-foot">
                     <span>8 个交互实验 · 约 10 分钟</span>
                     <span class="card-cta">开始阅读 →</span>

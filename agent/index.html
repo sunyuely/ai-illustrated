@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 与工具调用 · 交互式图解</title>
+<style>
+    :root {
+        --bg: #060a13; --ink: #eef4fd; --body: #b3c2d9; --muted: #8496b3; --dim: #5a6c88;
+        --line: rgba(140, 170, 220, .14); --line2: rgba(140, 170, 220, .26);
+        --cyan: #5fd4ea; --violet: #a78bfa; --amber: #ffc857; --pink: #ff7d9c; --green: #6ee7a8; --blue: #6ea8ff;
+        --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+        --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+        margin: 0; font-family: var(--sans); font-size: 16px; line-height: 1.8; color: var(--body);
+        background:
+            radial-gradient(1100px 720px at 86% -6%, rgba(95, 212, 234, .13), transparent 62%),
+            radial-gradient(900px 640px at -4% 16%, rgba(167, 139, 250, .12), transparent 62%),
+            radial-gradient(1000px 700px at 72% 100%, rgba(255, 200, 87, .06), transparent 62%),
+            var(--bg);
+        -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    body::before {
+        content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-image: linear-gradient(rgba(140, 170, 220, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(140, 170, 220, .045) 1px, transparent 1px);
+        background-size: 56px 56px;
+        -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+        mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+    }
+    ::selection { background: rgba(95, 212, 234, .32); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #070b14; }
+    ::-webkit-scrollbar-thumb { background: #24324b; border-radius: 5px; border: 2px solid #070b14; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; }
+    strong { color: #eaf1fb; font-weight: 600; }
+    input[type=range] { accent-color: var(--cyan); cursor: pointer; height: 22px; }
+
+    .scroll-progress { position: fixed; left: 0; top: 0; right: 0; height: 3px; z-index: 60; background: rgba(255, 255, 255, .04); }
+    .scroll-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); }
+
+    .toc { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); width: 176px; z-index: 40; display: none; flex-direction: column; gap: 2px; padding: 14px 10px 12px; border-radius: 16px; background: rgba(9, 14, 26, .74); border: 1px solid var(--line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    @media (min-width: 1540px) { .toc { display: flex; } }
+    .toc-title { font: 600 10.5px var(--mono); letter-spacing: 2.5px; color: var(--dim); padding: 2px 8px 8px; }
+    .toc a { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--muted); transition: .2s; }
+    .toc a b { font: 600 10.5px var(--mono); color: var(--dim); }
+    .toc a:hover { color: var(--ink); background: rgba(255, 255, 255, .04); }
+    .toc a.on { color: var(--ink); background: rgba(95, 212, 234, .08); }
+    .toc a.on b { color: var(--cyan); }
+    main { position: relative; z-index: 1; }
+
+    .kicker { display: flex; align-items: center; gap: 12px; font: 600 12.5px var(--mono); letter-spacing: 2.5px; color: var(--muted); margin-bottom: 20px; }
+    .kicker i { display: block; width: 26px; height: 1px; background: linear-gradient(90deg, var(--cyan), transparent); }
+    .kicker b { font-weight: 700; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .grad { background: linear-gradient(100deg, #5fd4ea 5%, #a78bfa 52%, #ff7d9c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 999px; border: none; cursor: pointer; font: 700 15px var(--sans); color: #051018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); box-shadow: 0 14px 34px -14px rgba(95, 212, 234, .6); transition: .2s; }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; transform: none; filter: none; }
+    .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 22px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255, 255, 255, .03); color: #d5e1f3; cursor: pointer; font: 600 15px var(--sans); transition: .2s; }
+    .btn-ghost:hover { border-color: rgba(95, 212, 234, .5); color: #eaf6fd; background: rgba(95, 212, 234, .06); }
+    .btn-sm { padding: 8px 16px; font-size: 13.5px; }
+    .js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+    .js .reveal.in { opacity: 1; transform: none; }
+    body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
+
+    .hero { min-height: 100vh; display: flex; align-items: center; padding: 92px 0 56px; }
+    .hero-inner { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1.04fr .96fr; gap: 54px; align-items: center; }
+    .hero h1 { font-size: clamp(36px, 4.3vw, 56px); line-height: 1.16; letter-spacing: -1px; color: #f3f8ff; margin: 0 0 24px; font-weight: 800; }
+    .hero-lead { font-size: 18px; line-height: 1.9; color: #b3c2d9; margin: 0 0 26px; max-width: 540px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+    .hero-meta span { font: 12.5px var(--mono); color: var(--muted); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-card { border-radius: 20px; overflow: hidden; border: 1px solid var(--line2); background: linear-gradient(180deg, rgba(18, 28, 50, .92), rgba(9, 15, 28, .95)); box-shadow: 0 44px 96px -44px rgba(0, 0, 0, .95), 0 0 90px -36px rgba(95, 212, 234, .35); }
+    .hc-bar { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .022); }
+    .dots { display: flex; gap: 7px; } .dots i { display: block; width: 11px; height: 11px; border-radius: 50%; }
+    .dots .r { background: #ff7d9c; } .dots .y { background: #ffc857; } .dots .g { background: #6ee7a8; }
+    .hc-title { font: 12.5px var(--mono); color: #9db1cf; }
+    .hc-badge { margin-left: auto; font: 600 11px var(--mono); color: var(--cyan); padding: 3px 9px; border-radius: 999px; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .22); }
+    .hc-body { padding: 18px 22px 20px; }
+    .hc-label { font: 10.5px var(--mono); letter-spacing: 2px; color: var(--dim); margin-bottom: 5px; }
+    .hc-label.mt { margin-top: 11px; }
+    .hc-text { font-size: 18px; font-weight: 700; line-height: 1.5; color: #e9f0fb; }
+    .hc-code { font: 12.5px/1.6 var(--mono); color: #cfe3f5; background: rgba(6, 10, 20, .62); border: 1px solid rgba(140, 170, 220, .14); border-radius: 9px; padding: 7px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-code.res { color: #9af0c4; border-color: rgba(110, 231, 168, .22); background: rgba(110, 231, 168, .05); }
+    .hc-ans { font-size: 15px; line-height: 1.85; color: #dbe6f6; }
+
+    .sec { position: relative; padding: 92px 0 22px; }
+    .sec-inner { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+    .sec-head { margin-bottom: 32px; }
+    .sec h2 { font-size: clamp(27px, 3.2vw, 39px); line-height: 1.28; letter-spacing: -.3px; color: #f0f6ff; margin: 0 0 18px; font-weight: 700; text-wrap: balance; }
+    .lead { font-size: 18px; line-height: 1.95; color: #aebdd4; margin: 0; max-width: 900px; }
+    .callout { margin-top: 26px; padding: 20px 24px; border-radius: 16px; border: 1px solid rgba(95, 212, 234, .2); background: linear-gradient(135deg, rgba(95, 212, 234, .07), rgba(167, 139, 250, .05)); }
+    .callout-title { font: 700 12px var(--mono); letter-spacing: 2px; color: var(--cyan); margin-bottom: 8px; }
+    .callout p { margin: 0; font-size: 15.5px; color: #bccbe0; line-height: 1.9; }
+    .fineprint { font-size: 13px; color: var(--dim); margin: 16px 0 0; line-height: 1.8; }
+
+    .demo-card { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(17, 27, 47, .86), rgba(11, 18, 32, .88)); box-shadow: 0 34px 80px -48px rgba(0, 0, 0, .9); }
+    .dc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .02); }
+    .dc-title { font-size: 14px; font-weight: 600; color: #dbe6f8; letter-spacing: .4px; }
+    .dc-meta { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+    .seg { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(140, 170, 220, .08); border: 1px solid var(--line); }
+    .seg-btn { padding: 5px 12px; border-radius: 999px; border: none; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: .2s; white-space: nowrap; }
+    .seg-btn.on { background: rgba(255, 200, 87, .16); color: #ffd98a; font-weight: 600; }
+    .chip-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted); font-size: 13.5px; cursor: pointer; transition: .2s; }
+    .chip-btn:hover { color: var(--ink); border-color: var(--line2); }
+    .chip-btn.on { color: #061018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); border-color: transparent; font-weight: 600; }
+    .ctl-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: #dbe6f6; margin-bottom: 4px; }
+    .ctl-name { font-size: 13.5px; color: #c9d6ea; }
+    .ctl-val { font: 600 13px var(--mono); color: var(--cyan); }
+
+    .code { margin: 0; padding: 14px 16px; border-radius: 12px; background: rgba(6, 10, 20, .72); border: 1px solid rgba(140, 170, 220, .14); font: 12.5px/1.75 var(--mono); color: #cfe3f5; overflow-x: auto; white-space: pre; }
+    .code .cm { color: #5a6c88; }
+    .code .kw { color: #c4b5fd; }
+    .code .fn { color: #8fe3f2; }
+    .code .st { color: #ffd98a; }
+
+    /* 01 纯聊天 vs Agent */
+    .tg-body { padding: 20px 22px 22px; }
+    .tg-q { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tg-q-label { font: 600 11.5px var(--mono); letter-spacing: 2px; color: var(--cyan); padding: 4px 10px; border-radius: 999px; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .22); }
+    .tg-q-text { font-size: 18px; font-weight: 700; color: #eaf1fb; }
+    .tg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tg-tglabel { font-size: 13.5px; color: var(--muted); }
+    .tg-switch { position: relative; width: 178px; height: 38px; padding: 0 44px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(15, 25, 44, .85); cursor: pointer; transition: .25s; }
+    .tg-switch i { position: absolute; left: 4px; top: 3px; width: 30px; height: 30px; border-radius: 50%; background: #7b8da8; transition: .25s; }
+    .tg-switch span { display: block; font: 600 12.5px var(--sans); color: #b9c8de; text-align: center; line-height: 36px; white-space: nowrap; }
+    .tg-switch.on { border-color: rgba(110, 231, 168, .55); background: rgba(110, 231, 168, .1); }
+    .tg-switch.on i { left: calc(100% - 34px); background: #6ee7a8; box-shadow: 0 0 12px rgba(110, 231, 168, .7); }
+    .tg-switch.on span { color: #b9f3d6; }
+    .tg-hint { font-size: 12.5px; color: var(--dim); }
+    .tg-panel { padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); transition: .3s; }
+    .tg-panel.off { border-color: rgba(255, 125, 156, .35); background: rgba(255, 125, 156, .05); }
+    .tg-panel.on { border-color: rgba(110, 231, 168, .35); background: rgba(110, 231, 168, .05); }
+    .tg-panel.hide { display: none; }
+    .tg-badge { display: inline-flex; align-items: center; gap: 6px; font: 700 12px var(--mono); padding: 3px 10px; border-radius: 999px; margin-bottom: 12px; }
+    .tg-panel.off .tg-badge { color: #ff9db4; background: rgba(255, 125, 156, .12); border: 1px solid rgba(255, 125, 156, .3); }
+    .tg-panel.on .tg-badge { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+    .tg-text { font-size: 16px; line-height: 1.95; color: #e3ecf8; }
+    .tg-foot { margin-top: 12px; font-size: 13.5px; color: var(--muted); line-height: 1.8; }
+    .tg-trace { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .tg-step { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 11px; border: 1px solid rgba(140, 170, 220, .16); background: rgba(8, 13, 25, .5); }
+    .tg-k { font: 600 11px var(--mono); letter-spacing: 1px; color: var(--amber); flex: none; }
+    .tg-step code { font: 12.5px var(--mono); color: #cfe3f5; word-break: break-all; }
+    .tg-r { font: 12.5px var(--mono); color: #8ff0c2; word-break: break-all; }
+
+    /* 02 最小循环 */
+    .lp-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; padding: 18px 20px 20px; }
+    .lp-phases { display: flex; flex-direction: column; gap: 8px; }
+    .lp-phase { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .4); transition: .25s; }
+    .lp-phase b { flex: none; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: rgba(140, 170, 220, .14); color: var(--muted); font: 600 11.5px var(--mono); }
+    .lp-phase strong { display: block; font-size: 13.5px; color: #dbe6f6; line-height: 1.5; }
+    .lp-phase span { display: block; font-size: 12px; color: var(--dim); line-height: 1.6; }
+    .lp-phase.on { border-color: rgba(95, 212, 234, .5); background: rgba(95, 212, 234, .08); }
+    .lp-phase.on b { background: var(--cyan); color: #051018; }
+    .lp-phase.done b { background: rgba(110, 231, 168, .2); color: #8ff0c2; }
+    .lp-ctls { display: flex; gap: 10px; margin-top: 14px; }
+    .lp-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.75; min-height: 66px; }
+    .lp-msgs { display: flex; flex-direction: column; gap: 8px; min-height: 330px; }
+    .lp-msg { padding: 10px 13px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); }
+    .lp-msg.new { border-color: rgba(95, 212, 234, .45); box-shadow: 0 0 0 3px rgba(95, 212, 234, .08); }
+    .lp-mhead { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .lp-role { font: 700 10.5px var(--mono); letter-spacing: 1.2px; padding: 2px 8px; border-radius: 999px; }
+    .lp-role.user { color: #8fe3f2; background: rgba(95, 212, 234, .12); border: 1px solid rgba(95, 212, 234, .3); }
+    .lp-role.assistant { color: #c4b5fd; background: rgba(167, 139, 250, .12); border: 1px solid rgba(167, 139, 250, .3); }
+    .lp-role.tool { color: #ffd98a; background: rgba(255, 200, 87, .12); border: 1px solid rgba(255, 200, 87, .3); }
+    .lp-role.final { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+    .lp-mtag { font: 600 11px var(--mono); color: var(--muted); }
+    .lp-mtext { font-size: 13.5px; line-height: 1.75; color: #dbe6f6; }
+    .lp-mtext.code { font: 12.5px/1.7 var(--mono); color: #cfe3f5; word-break: break-all; }
+    .lp-mnote { margin-top: 5px; font-size: 12px; color: var(--dim); }
+    .lp-count { margin-top: 10px; font: 12px var(--mono); color: var(--muted); }
+
+    /* 03 工具定义 */
+    .td-body { padding: 16px 20px 20px; }
+    .td-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .td-top-label { font-size: 13px; color: var(--muted); }
+    .td-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .td-tools { display: flex; flex-direction: column; gap: 10px; }
+    .td-tool { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); transition: .2s; }
+    .td-tool.on { border-color: rgba(255, 200, 87, .55); box-shadow: 0 0 0 3px rgba(255, 200, 87, .1); }
+    .td-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 12.5px var(--mono); color: #8fe3f2; margin-bottom: 6px; }
+    .td-name span { font: 11px var(--mono); color: var(--dim); }
+    .td-tool textarea { width: 100%; resize: none; min-height: 46px; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line); background: rgba(6, 10, 20, .7); color: #dbe6f6; font: 13px/1.6 var(--sans); outline: none; display: block; }
+    .td-tool textarea:focus { border-color: rgba(95, 212, 234, .5); }
+    .td-pick { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .td-utt { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.7; }
+    .td-utt b { color: #eaf1fb; font-weight: 600; }
+    .td-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 26px; align-items: center; gap: 8px; margin-bottom: 8px; font: 12px var(--mono); }
+    .td-row .t { color: #c9d7ec; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .td-row .track { height: 8px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .td-row .fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5fd4ea, #a78bfa); }
+    .td-row.win .t { color: #ffd98a; }
+    .td-row.win .fill { background: linear-gradient(90deg, #ffc857, #ff9a6b); }
+    .td-row .s { text-align: right; color: #b9c8de; }
+    .td-verdict { margin-top: 6px; font-size: 13px; line-height: 1.8; color: #b3c2d9; }
+    .td-verdict b { font-weight: 600; }
+    .td-verdict.good b { color: #8ff0c2; }
+    .td-verdict.bad b { color: #ff9db4; }
+    .td-hits { margin-top: 6px; font: 11.5px var(--mono); color: var(--dim); }
+
+    /* 04 调用协议 */
+    .pm-body { padding: 16px 18px 18px; }
+    .pm-msgs { display: flex; flex-direction: column; gap: 6px; }
+    .pm-msg { border-radius: 11px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); overflow: hidden; }
+    .pm-head { display: flex; align-items: center; gap: 9px; padding: 9px 12px; cursor: pointer; }
+    .pm-head:hover { background: rgba(255, 255, 255, .02); }
+    .pm-role { font: 700 10.5px var(--mono); letter-spacing: 1.2px; padding: 2px 8px; border-radius: 999px; flex: none; }
+    .pm-role.system { color: #9db1cf; background: rgba(140, 170, 220, .12); border: 1px solid rgba(140, 170, 220, .3); }
+    .pm-role.user { color: #8fe3f2; background: rgba(95, 212, 234, .12); border: 1px solid rgba(95, 212, 234, .3); }
+    .pm-role.assistant { color: #c4b5fd; background: rgba(167, 139, 250, .12); border: 1px solid rgba(167, 139, 250, .3); }
+    .pm-role.tool { color: #ffd98a; background: rgba(255, 200, 87, .12); border: 1px solid rgba(255, 200, 87, .3); }
+    .pm-sum { flex: 1; min-width: 0; font-size: 13px; color: #c3d2e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pm-tok { flex: none; font: 11.5px var(--mono); color: var(--muted); }
+    .pm-caret { flex: none; font-size: 10px; color: var(--dim); transition: .2s; }
+    .pm-msg.open .pm-caret { transform: rotate(90deg); }
+    .pm-json { display: none; padding: 0 12px 12px; }
+    .pm-msg.open .pm-json { display: block; }
+    .pm-json pre { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(6, 10, 20, .75); border: 1px solid rgba(140, 170, 220, .12); font: 12px/1.7 var(--mono); color: #cfe3f5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .pm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .pm-foot b { font-family: var(--mono); color: #eaf1fb; }
+    .pm-rules { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .pm-rules li { font-size: 13px; color: #aebdd4; line-height: 1.8; padding-left: 16px; position: relative; }
+    .pm-rules li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+
+    /* 05 两种写法 + 工具数量 */
+    .fm-body { padding: 16px 18px 18px; }
+    .fm-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .fm-pre { margin: 0; padding: 14px 16px; border-radius: 12px; background: rgba(6, 10, 20, .72); border: 1px solid rgba(140, 170, 220, .14); font: 12.5px/1.85 var(--mono); color: #cfe3f5; overflow-x: auto; white-space: pre; }
+    .fm-pre .k { color: #ffd98a; }
+    .fm-pre .v { color: #8ff0c2; }
+    .fm-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.85; }
+    .tn-body { padding: 16px 18px 18px; }
+    .tn-ctl { margin-bottom: 6px; }
+    .tn-ctl input[type=range] { width: 100%; }
+    .tn-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 10px; }
+    .tn-stat { padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); }
+    .tn-stat span { display: block; font-size: 12px; color: var(--dim); }
+    .tn-stat b { font: 700 18px var(--mono); color: #eaf1fb; }
+    .tn-stat.warn b { color: #ffb3c4; }
+    .tn-bar { height: 8px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .tn-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5fd4ea, #ff7d9c); transition: width .2s; }
+    .tn-hint { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.85; min-height: 24px; }
+    .mcp-note { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px dashed rgba(167, 139, 250, .4); background: rgba(167, 139, 250, .05); font-size: 13.5px; line-height: 1.85; color: #bccbe0; }
+    .mcp-note b { color: #d6c9ff; }
+
+    /* 06 故障 */
+    .fl-body { padding: 16px 18px 18px; }
+    .fl-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .fl-card { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .fl-sym { font-size: 14px; line-height: 1.85; color: #dbe6f6; margin: 0 0 12px; }
+    .fl-sym b { color: #ff9db4; font-weight: 600; }
+    .fl-lab { font: 600 11px var(--mono); letter-spacing: 1.5px; margin-bottom: 5px; }
+    .fl-lab.bad { color: #ff9db4; }
+    .fl-lab.good { color: #8ff0c2; }
+    .fl-bad { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 125, 156, .25); background: rgba(255, 125, 156, .05); font: 12px/1.75 var(--mono); color: #ffc4d2; white-space: pre-wrap; word-break: break-word; }
+    .fl-good { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(110, 231, 168, .25); background: rgba(110, 231, 168, .05); font: 12px/1.75 var(--mono); color: #b6f0d2; white-space: pre-wrap; word-break: break-word; }
+    .fl-line { font-size: 13.5px; line-height: 1.85; color: #b3c2d9; margin: 0 0 6px; }
+    .fl-line b { color: #eaf1fb; }
+    .fl-motto { margin: 10px 0 0; font-size: 13.5px; color: #ffd98a; line-height: 1.8; }
+
+    /* 07 记忆与状态 */
+    .mm-body { padding: 16px 18px 18px; }
+    .mm-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+    .mm-ctl { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); }
+    .mm-ctl input[type=range] { width: 150px; }
+    .mm-ctl b { font: 600 13px var(--mono); color: var(--cyan); }
+    .mm-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; align-items: start; }
+    .mm-turns { display: flex; flex-direction: column; gap: 6px; }
+    .mm-turn { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); font-size: 13px; color: #c3d2e8; transition: .2s; }
+    .mm-turn .n { font: 600 11px var(--mono); color: var(--dim); flex: none; }
+    .mm-turn .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mm-turn .tk { font: 11px var(--mono); color: var(--dim); flex: none; }
+    .mm-turn.keep { border-color: rgba(95, 212, 234, .35); }
+    .mm-turn.cut { opacity: .42; }
+    .mm-turn.key { border-color: rgba(255, 200, 87, .5); background: rgba(255, 200, 87, .07); }
+    .mm-side { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .mm-side h4 { margin: 0 0 8px; font: 600 11.5px var(--mono); letter-spacing: 1.5px; color: var(--dim); }
+    .mm-sum { font-size: 12.5px; line-height: 1.8; color: #c3d2e8; margin: 0 0 10px; }
+    .mm-fact { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.7; color: #b3c2d9; margin-bottom: 4px; }
+    .mm-fact i { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 7px; }
+    .mm-fact.ok i { background: var(--green); }
+    .mm-fact.lost i { background: var(--pink); }
+    .mm-fact.lost { color: #ff9db4; }
+    .mm-stat { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+    .mm-stat b { font-family: var(--mono); color: #eaf1fb; font-size: 14px; }
+    .mm-warn { margin: 10px 0 0; font-size: 12.5px; line-height: 1.75; color: #ffb3c4; min-height: 22px; }
+
+    /* 08 选型 */
+    .dec-body { padding: 16px 18px 18px; }
+    .dec-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .dec-card { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .dec-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .dec-rec { font: 700 13px var(--mono); padding: 4px 12px; border-radius: 999px; }
+    .dec-rec.agent { color: #061018; background: linear-gradient(120deg, #ffc857, #ff9a6b); }
+    .dec-rec.flow { color: #061018; background: linear-gradient(120deg, #6ee7a8, #5fd4ea); }
+    .dec-rec.once { color: #061018; background: linear-gradient(120deg, #c4b5fd, #8fe3f2); }
+    .dec-tag { font-size: 13px; color: var(--muted); }
+    .dec-why { font-size: 14px; line-height: 1.85; color: #b3c2d9; margin: 0 0 6px; }
+    .dec-motto { margin: 8px 0 0; font-size: 13.5px; color: #ffd98a; line-height: 1.8; }
+    .dec-rel { margin-top: 14px; }
+    .dec-rel-t { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .dec-bars { display: flex; align-items: flex-end; gap: 10px; height: 110px; }
+    .dec-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
+    .dec-bar i { display: block; width: 100%; max-width: 72px; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #5fd4ea, #a78bfa); }
+    .dec-bar.low i { background: linear-gradient(180deg, #ff7d9c, #e85a7c); }
+    .dec-bar b { font: 600 11.5px var(--mono); color: #c9d7ec; }
+    .dec-bar span { font: 11px var(--mono); color: var(--dim); }
+
+    .foot { padding: 64px 0 48px; text-align: center; }
+    .foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px; }
+    .foot-links a { font-size: 12.5px; color: var(--muted); padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); }
+    .foot-links a:hover { color: var(--ink); border-color: var(--line2); }
+    .foot p { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.9; }
+
+    @media (max-width: 880px) {
+        .hero-inner { grid-template-columns: 1fr; gap: 34px; padding: 0 20px; }
+        .sec-inner { padding: 0 18px; }
+        .lp-body, .td-grid, .mm-grid { grid-template-columns: minmax(0, 1fr); }
+        .lp-msgs { min-height: 0; }
+    }
+    @media (max-width: 560px) {
+        .dc-head { flex-wrap: wrap; row-gap: 4px; }
+        .dc-title { flex: 1 1 100%; font-size: 13px; }
+        .dc-meta { font-size: 11.5px; }
+        .code, .fm-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    }
+    @media (max-width: 520px) {
+        .hero { padding: 72px 0 40px; }
+        .hero h1 { font-size: 34px; }
+        .hero-lead { font-size: 16px; }
+        .kicker { font-size: 11px; letter-spacing: 1.6px; }
+        .sec { padding: 66px 0 18px; }
+        .sec h2 { font-size: 25px; }
+        .lead { font-size: 16px; }
+        .tg-q-text { font-size: 16px; }
+        .tn-stats { grid-template-columns: 1fr; }
+        .td-row { grid-template-columns: 104px minmax(0, 1fr) 24px; }
+        .dec-bars { gap: 6px; }
+        .hc-body { padding: 16px 18px 18px; }
+        .hc-code { white-space: normal; word-break: break-all; }
+    }
+</style>
+</head>
+<body>
+<div class="scroll-progress"><i id="scrollBar"></i></div>
+
+<nav class="toc" aria-label="目录">
+    <div class="toc-title">CONTENTS</div>
+    <a href="#sec-1" data-t="sec-1"><b>01</b>纯聊天 vs Agent</a>
+    <a href="#sec-2" data-t="sec-2"><b>02</b>最小循环</a>
+    <a href="#sec-3" data-t="sec-3"><b>03</b>工具定义</a>
+    <a href="#sec-4" data-t="sec-4"><b>04</b>调用协议</a>
+    <a href="#sec-5" data-t="sec-5"><b>05</b>两种写法与路由</a>
+    <a href="#sec-6" data-t="sec-6"><b>06</b>出错怎么办</a>
+    <a href="#sec-7" data-t="sec-7"><b>07</b>记忆与状态</a>
+    <a href="#sec-8" data-t="sec-8"><b>08</b>Agent vs Workflow</a>
+</nav>
+
+<main>
+<header class="hero" id="top">
+    <div class="hero-inner">
+        <div>
+            <div class="kicker"><i></i><span><b>AGENT</b> &nbsp;·&nbsp; 交互式图解</span></div>
+            <h1>模型怎么学会<br><span class="grad">自己动手</span>？</h1>
+            <p class="hero-lead">聊天模型只会输出文字。给它一套工具、一个循环，它就能查天气、改日程、下单订票。这篇把「Agent 到底怎么搭」拆成 8 个能动手的演示。</p>
+            <div class="hero-meta"><span>8 个交互演示</span><span>单文件 · 零依赖</span><span>示意数据</span></div>
+            <div class="hero-cta">
+                <a class="btn-primary" href="#sec-1">开始读 <span>→</span></a>
+                <a class="btn-ghost" href="#sec-2">直接看最小循环</a>
+            </div>
+        </div>
+        <div class="hero-card">
+            <div class="hc-bar">
+                <div class="dots"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+                <span class="hc-title">agent-trace</span>
+                <span class="hc-badge">2 步 · 2 次调用</span>
+            </div>
+            <div class="hc-body">
+                <div class="hc-label">USER</div>
+                <div class="hc-text">北京明天会下雨吗？下雨就提醒我带伞</div>
+                <div class="hc-label mt">STEP 1 · TOOL_CALL</div>
+                <div class="hc-code">get_weather{"city":"北京","date":"明天"}</div>
+                <div class="hc-label mt">STEP 1 · RESULT</div>
+                <div class="hc-code res">{"weather":"小雨","temp":"12~18℃"}</div>
+                <div class="hc-label mt">STEP 2 · TOOL_CALL</div>
+                <div class="hc-code">send_reminder{"text":"明天有雨带伞","time":"07:30"}</div>
+                <div class="hc-label mt">ANSWER</div>
+                <div class="hc-ans">明天北京有小雨，12~18℃。已帮你设好明早 7:30 的提醒。</div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<!-- ============ 01 ============ -->
+<section class="sec" id="sec-1">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>01 / 08</div>
+            <h2>同一句「帮我订票」，差在哪一步？</h2>
+            <p class="lead">把同一个问题分别丢给「只会说话的模型」和「接上工具的 Agent」：前者只能告诉你怎么做，后者真的把事办了。模型没变聪明，只是多了一双手。</p>
+        </div>
+        <div class="demo-card reveal" id="tgDemo">
+            <div class="dc-head">
+                <span class="dc-title">纯聊天 vs Agent · 同一句提问</span>
+                <span class="dc-meta" id="tgMeta">当前：纯聊天</span>
+            </div>
+            <div class="tg-body">
+                <div class="tg-q"><span class="tg-q-label">用户</span><span class="tg-q-text">帮我订一张明天北京到上海的高铁票，二等座</span></div>
+                <div class="tg-row">
+                    <span class="tg-tglabel">模式</span>
+                    <button class="tg-switch" id="tgSwitch" type="button" aria-pressed="false"><i></i><span id="tgSwText">纯聊天</span></button>
+                    <span class="tg-hint" id="tgHint">只有一张嘴：只能输出文字</span>
+                </div>
+                <div class="tg-panel off" id="tgChat">
+                    <span class="tg-badge">✕ 纯聊天 · 没有任何工具</span>
+                    <div class="tg-text">「我没法查实时车次，也没法替你下单。你可以打开 12306，搜索明天北京→上海的 G 字头车次，选二等座后付款。」</div>
+                    <div class="tg-foot">说得没错，但事没办成——它连「明天有哪些车」都不知道，更别说订票。</div>
+                </div>
+                <div class="tg-panel on hide" id="tgAgent">
+                    <span class="tg-badge">✓ Agent · 2 次工具调用</span>
+                    <div class="tg-trace">
+                        <div class="tg-step"><span class="tg-k">STEP 1</span><code>search_trains{"from":"北京","to":"上海","date":"明天"}</code></div>
+                        <div class="tg-step"><span class="tg-k">RESULT</span><span class="tg-r">→ G3 08:00 / G7 09:00 / G11 10:00，二等座有票</span></div>
+                        <div class="tg-step"><span class="tg-k">STEP 2</span><code>book_ticket{"train":"G3","seat":"二等座"}</code></div>
+                        <div class="tg-step"><span class="tg-k">RESULT</span><span class="tg-r">→ 订单号 20261230-8842，553 元</span></div>
+                    </div>
+                    <div class="tg-text">「已帮你订好明天 G3 次 08:00 北京南→上海虹桥，二等座 553 元，订单号 20261230-8842。」</div>
+                    <div class="tg-foot">模型还是那个模型，中间多了一个循环：它决定调什么，你的代码真的去执行，结果再塞回去。</div>
+                </div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>模型本身只会输出文字；<strong>Agent = 模型 + 一套工具 + 一个循环</strong>。模型负责「决定下一步」，你的代码负责「真的去做」。</p>
+        </div>
+        <p class="fineprint">示意数据：车次、票价与订单号均为演示用，非真实查询结果。</p>
+    </div>
+</section>
+
+<!-- ============ 02 ============ -->
+<section class="sec" id="sec-2">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>02 / 08</div>
+            <h2>Agent 的最小循环，只有 5 步</h2>
+            <p class="lead">先不看框架：一个能跑的 Agent 就是一个 while 循环。把用户那句话交给模型，它说「我要调这个工具」，你的代码去执行，把结果塞回去，再问它一次——直到它不再要工具。</p>
+        </div>
+        <div class="demo-card reveal" id="loopDemo">
+            <div class="dc-head">
+                <span class="dc-title">最小循环 · 一步一步走</span>
+                <span class="dc-meta" id="lpMeta">第 0 / 5 步</span>
+            </div>
+            <div class="lp-body">
+                <div class="lp-left">
+                    <div class="lp-phases" id="lpPhases">
+                        <div class="lp-phase" data-ph="0"><b>1</b><div><strong>提问</strong><span>user 消息进入对话</span></div></div>
+                        <div class="lp-phase" data-ph="1"><b>2</b><div><strong>LLM 决策</strong><span>要不要调工具？调哪个？</span></div></div>
+                        <div class="lp-phase" data-ph="2"><b>3</b><div><strong>执行工具</strong><span>你的代码真的去跑</span></div></div>
+                        <div class="lp-phase" data-ph="3"><b>4</b><div><strong>结果回填</strong><span>tool 消息塞回对话</span></div></div>
+                        <div class="lp-phase" data-ph="4"><b>5</b><div><strong>再决策 / 回答</strong><span>不再调工具 → 结束</span></div></div>
+                    </div>
+                    <div class="lp-ctls">
+                        <button class="btn-primary btn-sm" id="lpNext" type="button">下一步 →</button>
+                        <button class="btn-ghost btn-sm" id="lpReset" type="button">重置</button>
+                    </div>
+                    <p class="lp-hint" id="lpHint"></p>
+                </div>
+                <div class="lp-right">
+                    <div class="lp-msgs" id="lpMsgs"></div>
+                    <div class="lp-count" id="lpCount"></div>
+                </div>
+            </div>
+        </div>
+        <div class="demo-card reveal" style="margin-top:14px">
+            <div class="dc-head">
+                <span class="dc-title">这就是全部骨架（伪代码）</span>
+                <span class="dc-meta">约 10 行</span>
+            </div>
+            <div style="padding:16px 18px 18px">
+<pre class="code"><span class="cm"># messages 是唯一的状态：只追加，不删除</span>
+messages = [system_msg, user_msg]
+
+for step in range(MAX_STEPS):                  <span class="cm"># 兜底：最多跑 N 轮</span>
+    resp = llm(messages, tools=TOOLS)          <span class="cm"># ① 问模型</span>
+    if not resp.tool_calls:                    <span class="cm"># ② 不要工具了 → 结束</span>
+        return resp.text
+    messages.append(resp)                      <span class="cm"># 把它的决定记进对话</span>
+    for call in resp.tool_calls:
+        result = run_tool(call.name, call.arguments)   <span class="cm"># ③ 真的执行</span>
+        messages.append(tool_result(call.id, result))  <span class="cm"># ④ 结果塞回去</span>
+return "超过最大步数，已停止"</pre>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>循环只做三件事：<strong>问模型 → 执行它要的工具 → 把结果塞回去</strong>。出口只有两个：模型不再要工具，或者步数到顶（<strong>MAX_STEPS</strong>，必须设）。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 03 ============ -->
+<section class="sec" id="sec-3">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>03 / 08</div>
+            <h2>模型选哪个工具，全看你那句描述</h2>
+            <p class="lead">模型看不到你的代码，它只能看到每个工具的 name、description 和参数说明。描述写得含糊，它就只能靠猜——改一句话，选中的工具就换了人。</p>
+        </div>
+        <div class="demo-card reveal" id="tdDemo">
+            <div class="dc-head">
+                <span class="dc-title">工具定义实验 · 改 description 看模型选谁</span>
+                <span class="dc-meta" id="tdMeta">描述：含糊</span>
+            </div>
+            <div class="td-body">
+                <div class="td-top">
+                    <span class="td-top-label">示例描述</span>
+                    <div class="seg" id="tdPresets">
+                        <button class="seg-btn on" data-p="bad" type="button">写得很含糊</button>
+                        <button class="seg-btn" data-p="good" type="button">写清楚</button>
+                    </div>
+                    <span class="td-top-label">也可以直接改下面的输入框</span>
+                </div>
+                <div class="td-grid">
+                    <div class="td-tools" id="tdTools"></div>
+                    <div class="td-pick" id="tdPick"></div>
+                </div>
+            </div>
+        </div>
+        <div class="demo-card reveal" style="margin-top:14px">
+            <div class="dc-head">
+                <span class="dc-title">一个工具在协议里长什么样</span>
+                <span class="dc-meta">JSON Schema</span>
+            </div>
+            <div style="padding:16px 18px 18px">
+<pre class="code">{
+  <span class="st">"name"</span>: <span class="fn">"update_event"</span>,
+  <span class="st">"description"</span>: <span class="fn">"修改一条已有日程的时间或标题。"</span>,
+  <span class="st">"parameters"</span>: {
+    <span class="st">"type"</span>: <span class="fn">"object"</span>,
+    <span class="st">"properties"</span>: {
+      <span class="st">"event_id"</span>: { <span class="st">"type"</span>: <span class="fn">"string"</span>, <span class="st">"description"</span>: <span class="fn">"要改的那条日程 id"</span> },
+      <span class="st">"time"</span>:     { <span class="st">"type"</span>: <span class="fn">"string"</span>, <span class="st">"description"</span>: <span class="fn">"新的开始时间，ISO 8601"</span> }
+    },
+    <span class="st">"required"</span>: [<span class="fn">"event_id"</span>]
+  }
+}</pre>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>工具描述不是文档，是<strong>给模型看的说明书</strong>：写清「什么时候用它、什么时候别用」——比如「改已有日程，不新建」。模型选错工具，九成是描述写得不够明确。</p>
+        </div>
+        <p class="fineprint">示意：这里用关键词命中模拟模型的工具选择，真实模型靠语义理解；但机制相同——它只看得到你给的 name / description / 参数说明。</p>
+    </div>
+</section>
+
+<!-- ============ 04 ============ -->
+<section class="sec" id="sec-4">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>04 / 08</div>
+            <h2>协议：对话只追加，结果按 id 回填</h2>
+            <p class="lead">模型和你的代码之间只靠一种东西通信——消息列表。每调一次工具，列表就多两条：一条 assistant 的「我要调谁、参数是什么」，一条 tool 的「结果是什么」。点开每一条看原始 JSON。</p>
+        </div>
+        <div class="demo-card reveal" id="pmDemo">
+            <div class="dc-head">
+                <span class="dc-title">一次订票 Agent 的完整消息列表</span>
+                <span class="dc-meta" id="pmMeta">7 条消息 · 点击展开</span>
+            </div>
+            <div class="pm-body">
+                <div class="pm-msgs" id="pmMsgs"></div>
+                <div class="pm-foot" id="pmFoot"></div>
+                <ul class="pm-rules">
+                    <li><b>assistant 要工具时不说人话</b>：它输出的是结构化的 tool_calls（id / name / arguments），content 为空。</li>
+                    <li><b>tool 消息必须带 tool_call_id</b>：模型靠它把结果和刚才那次调用对上号——并行调两个工具时尤其重要。</li>
+                    <li><b>每轮都要把全部消息重发一遍</b>：对话只追加不修改，所以越往后 token 越多，第 2 次调用时第 1 次的结果也在里面。</li>
+                </ul>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>协议只有三件事：<strong>assistant 用 tool_calls 提要求 → 你回一条带 tool_call_id 的 tool 消息 → 消息列表只追加不修改</strong>。所谓「Agent 的记忆」，其实就是这个列表。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 05 ============ -->
+<section class="sec" id="sec-5">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>05 / 08</div>
+            <h2>两种写法：ReAct vs Function Calling</h2>
+            <p class="lead">同一个「查天气再设提醒」，早期做法是让模型在文本里按格式写 Thought / Action / Observation，再靠正则解析；现在主流是模型直接输出结构化的 tool_calls，格式由协议层保证。</p>
+        </div>
+        <div class="demo-card reveal" id="fmDemo">
+            <div class="dc-head">
+                <span class="dc-title">同一步，两种协议格式</span>
+                <span class="dc-meta" id="fmMeta">ReAct 文本协议</span>
+            </div>
+            <div class="fm-body">
+                <div class="fm-top">
+                    <div class="seg" id="fmSeg">
+                        <button class="seg-btn on" data-m="react" type="button">ReAct 文本</button>
+                        <button class="seg-btn" data-m="fc" type="button">Function Calling</button>
+                    </div>
+                    <span class="td-top-label">同一个动作，两种表达</span>
+                </div>
+                <pre class="fm-pre" id="fmPre"></pre>
+                <p class="fm-note" id="fmNote"></p>
+            </div>
+        </div>
+        <div class="demo-card reveal" style="margin-top:14px" id="tnDemo">
+            <div class="dc-head">
+                <span class="dc-title">工具一多，模型还选得准吗？</span>
+                <span class="dc-meta" id="tnMeta">3 个工具</span>
+            </div>
+            <div class="tn-body">
+                <div class="tn-ctl">
+                    <div class="ctl-row"><span class="ctl-name">注册给模型的工具数量</span><span class="ctl-val" id="tnVal">3 个</span></div>
+                    <input type="range" id="tnRange" min="3" max="30" step="1" value="3" aria-label="工具数量">
+                </div>
+                <div class="tn-stats">
+                    <div class="tn-stat"><span>工具定义占 prompt</span><b id="tnTok">180</b></div>
+                    <div class="tn-stat" id="tnAccBox"><span>选对工具（示意）</span><b id="tnAcc">98%</b></div>
+                    <div class="tn-stat"><span>5 轮累计 token</span><b id="tnAll">900</b></div>
+                </div>
+                <div class="tn-bar"><i id="tnBar" style="width:8%"></i></div>
+                <p class="tn-hint" id="tnHint"></p>
+            </div>
+        </div>
+        <div class="mcp-note reveal">
+            <b>MCP（Model Context Protocol）</b>：把「工具怎么定义、怎么调用」标准化的一层协议。写一次工具服务，Cursor、Claude、自己的 Agent 都能接——相当于工具界的 USB-C。它不改变上面这个循环，只是把「工具从哪来」变成即插即用。
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>能用 <strong>Function Calling</strong> 就别用文本协议：结构化输出不用正则猜，不会解析失败。工具超过 <strong>15 个</strong>就该分组或先粗筛——让模型在 3~5 个候选里挑，比在 30 个里挑准得多。</p>
+        </div>
+        <p class="fineprint">示意：准确率曲线为教学示意，实际取决于模型能力、工具描述质量与任务类型；工具定义按每个约 60 token 估算。</p>
+    </div>
+</section>
+
+<!-- ============ 06 ============ -->
+<section class="sec" id="sec-6">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>06 / 08</div>
+            <h2>真跑起来，会坏在这 4 个地方</h2>
+            <p class="lead">循环写出来只要 10 行，能不能上生产全看错误处理：模型会编工具名、会编参数，工具会超时，循环会停不下来。每一种都有标准解法。</p>
+        </div>
+        <div class="demo-card reveal" id="flDemo">
+            <div class="dc-head">
+                <span class="dc-title">4 类故障 · 症状 → 错误做法 → 正确做法</span>
+                <span class="dc-meta" id="flMeta">1 / 4</span>
+            </div>
+            <div class="fl-body">
+                <div class="fl-tabs" id="flTabs"></div>
+                <div class="fl-card" id="flCard"></div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>把工具执行包在 <strong>try/catch</strong> 里，任何失败都变成一条 tool 消息还给模型；再加两个硬保险：<strong>max_steps 上限</strong>和<strong>相同参数重复调用检测</strong>。Agent 的可靠性不来自模型，来自你的循环控制器。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 07 ============ -->
+<section class="sec" id="sec-7">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>07 / 08</div>
+            <h2>循环跑得越久，上下文越胖</h2>
+            <p class="lead">每调一次工具，消息列表就长一截：工具返回的 JSON 往往比用户的问题长十倍。跑几轮就顶到上下文上限——所以要压缩，而压缩是有损的。</p>
+        </div>
+        <div class="demo-card reveal" id="mmDemo">
+            <div class="dc-head">
+                <span class="dc-title">上下文压缩 · 保留最近几轮？</span>
+                <span class="dc-meta" id="mmMeta">压缩开启 · 保留 2 轮</span>
+            </div>
+            <div class="mm-body">
+                <div class="mm-top">
+                    <div class="mm-ctl"><span>摘要压缩</span>
+                        <button class="tg-switch" id="mmSwitch" type="button" aria-pressed="true"><i></i><span id="mmSwText">开启</span></button>
+                    </div>
+                    <div class="mm-ctl"><span>保留最近</span><input type="range" id="mmRange" min="1" max="6" step="1" value="2" aria-label="保留最近几轮"><b id="mmRangeVal">2 轮</b></div>
+                </div>
+                <div class="mm-grid">
+                    <div class="mm-turns" id="mmTurns"></div>
+                    <div class="mm-side">
+                        <h4>摘要（模型写的）</h4>
+                        <p class="mm-sum" id="mmSum"></p>
+                        <h4>关键信息还在吗</h4>
+                        <div id="mmFacts"></div>
+                        <div class="mm-stat" id="mmStat"></div>
+                    </div>
+                </div>
+                <p class="mm-warn" id="mmWarn"></p>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>摘要是<strong>有损压缩</strong>：重要约束（预算、截止时间、禁止事项）要么写进摘要，要么让模型每轮维护一个 <strong>notes / scratchpad</strong> 字段——别指望「压缩的时候它会记得」。</p>
+        </div>
+        <p class="fineprint">示意：token 数按字数估算，仅用于演示压缩前后的量级差异。</p>
+    </div>
+</section>
+
+<!-- ============ 08 ============ -->
+<section class="sec" id="sec-8">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>08 / 08</div>
+            <h2>先问一句：这事真的需要 Agent 吗？</h2>
+            <p class="lead">Agent 不是升级版，是另一种成本结构：多一次循环就多一次调用、多一份延迟、多一个出错的机会。步骤固定的活，用 Workflow 更稳更便宜。</p>
+        </div>
+        <div class="demo-card reveal" id="decDemo">
+            <div class="dc-head">
+                <span class="dc-title">四个场景 · 该用 Agent 还是固定流程</span>
+                <span class="dc-meta" id="decMeta">1 / 4</span>
+            </div>
+            <div class="dec-body">
+                <div class="dec-tabs" id="decTabs"></div>
+                <div class="dec-card" id="decCard"></div>
+                <div class="dec-rel">
+                    <div class="dec-rel-t">每步 95% 可靠，连做 n 步之后的成功率：</div>
+                    <div class="dec-bars" id="decBars"></div>
+                </div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>能用固定流程解决的，别上 Agent。Agent 的代价是<strong>延迟、成本和不确定性</strong>——每一步 95% 可靠，5 步之后只剩 77%。</p>
+        </div>
+    </div>
+</section>
+
+<footer class="foot">
+    <div class="foot-links">
+        <a href="../index.html">← 系列首页</a>
+        <a href="#sec-1">01 纯聊天 vs Agent</a>
+        <a href="#sec-2">02 最小循环</a>
+        <a href="#sec-3">03 工具定义</a>
+        <a href="#sec-4">04 调用协议</a>
+        <a href="#sec-5">05 两种写法与路由</a>
+        <a href="#sec-6">06 出错怎么办</a>
+        <a href="#sec-7">07 记忆与状态</a>
+        <a href="#sec-8">08 Agent vs Workflow</a>
+    </div>
+    <p>Agent 与工具调用 · 交互式图解<br>文中演示均为教学示意，工具定义与协议格式参考公开的函数调用规范</p>
+</footer>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    document.documentElement.classList.add('js');
+    /* ================= 工具 ================= */
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+    const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (new URLSearchParams(location.search).has('still')) document.body.classList.add('still');
+
+    /* ================= 滚动进度 / 目录高亮 / 渐入 ================= */
+    (function scrollUI() {
+        const bar = $('#scrollBar');
+        const onScroll = () => { const h = document.documentElement.scrollHeight - innerHeight; bar.style.width = (clamp(scrollY / Math.max(h, 1)) * 100) + '%'; };
+        addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+        const links = $$('.toc a');
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.dataset.t === en.target.id)); }), { rootMargin: '-42% 0px -52% 0px' });
+            $$('section.sec').forEach(s => io.observe(s));
+            const rio = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); rio.unobserve(en.target); } }), { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
+            $$('.reveal').forEach(el => rio.observe(el));
+        } else {
+            $$('.reveal').forEach(el => el.classList.add('in'));
+        }
+    })();
+
+    /* ================= 01 纯聊天 vs Agent ================= */
+    (function tgDemo() {
+        const sw = $('#tgSwitch'), swText = $('#tgSwText'), hint = $('#tgHint'), meta = $('#tgMeta');
+        const chat = $('#tgChat'), agent = $('#tgAgent');
+        let on = false;
+        function render() {
+            sw.classList.toggle('on', on);
+            sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+            swText.textContent = on ? 'Agent' : '纯聊天';
+            hint.textContent = on ? '多了工具和循环：能查、能订' : '只有一张嘴：只能输出文字';
+            meta.textContent = on ? '当前：Agent（2 次调用）' : '当前：纯聊天';
+            chat.classList.toggle('hide', on);
+            agent.classList.toggle('hide', !on);
+        }
+        sw.addEventListener('click', () => { on = !on; render(); });
+        render();
+    })();
+
+    /* ================= 02 最小循环 ================= */
+    (function loopDemo() {
+        const STEPS = [
+            { ph: 0, role: 'user', tag: '', code: false, text: '北京明天会下雨吗？如果下雨，提醒我带伞。', note: '', hint: '用户这句话，和工具列表一起交给模型。注意：此时对话里只有一条消息。' },
+            { ph: 1, role: 'assistant', tag: 'tool_call', code: true, text: 'get_weather{"city":"北京","date":"明天"}', note: '模型决定：先查天气。它此刻没有回答用户，而是提出了一个调用请求。', hint: '模型没有直接回答，而是输出一个 tool_call：工具名 + 参数。' },
+            { ph: 2, role: 'tool', tag: 'tool_result', code: true, text: '{"weather":"小雨","temp":"12~18℃"}', note: 'tool_call_id: call_1', hint: '你的代码按 name 找到函数、解析 arguments、真的去调天气 API，再把返回值原样塞回去。' },
+            { ph: 1, role: 'assistant', tag: 'tool_call', code: true, text: 'send_reminder{"text":"明天北京有小雨，记得带伞","time":"明天 07:30"}', note: '模型看到「小雨」，决定再调一个工具——这就是循环。', hint: '模型现在知道「会下雨」了，于是决定再调一个工具——这就是「循环」的由来。' },
+            { ph: 3, role: 'tool', tag: 'tool_result', code: true, text: '{"ok":true,"reminder_id":"r_77"}', note: 'tool_call_id: call_2', hint: '提醒工具返回成功。又一条 tool 消息回填进对话，等待模型做下一步判断。' },
+            { ph: 4, role: 'final', tag: 'final', code: false, text: '明天北京有小雨，12~18℃。已帮你设好明早 7:30 的提醒。', note: '没有 tool_calls → 循环结束', hint: '这次模型不再要工具，直接给答案 → 循环退出。总共 3 次 LLM 调用、2 次工具调用。' }
+        ];
+        const msgsEl = $('#lpMsgs'), hintEl = $('#lpHint'), metaEl = $('#lpMeta'), countEl = $('#lpCount');
+        const nextBtn = $('#lpNext'), resetBtn = $('#lpReset');
+        const phases = $$('#lpPhases .lp-phase');
+        let step = 0;
+        function render() {
+            let html = '';
+            for (let i = 0; i <= step; i++) {
+                const s = STEPS[i];
+                html += '<div class="lp-msg' + (i === step ? ' new' : '') + '">' +
+                    '<div class="lp-mhead"><span class="lp-role ' + s.role + '">' + s.role.toUpperCase() + '</span>' +
+                    (s.tag ? '<span class="lp-mtag">' + s.tag + '</span>' : '') + '</div>' +
+                    '<div class="lp-mtext' + (s.code ? ' code' : '') + '">' + esc(s.text) + '</div>' +
+                    (s.note ? '<div class="lp-mnote">' + esc(s.note) + '</div>' : '') + '</div>';
+            }
+            msgsEl.innerHTML = html;
+            const cur = STEPS[step];
+            phases.forEach(p => {
+                const ph = parseInt(p.dataset.ph, 10);
+                p.classList.toggle('on', ph === cur.ph);
+                p.classList.toggle('done', ph < cur.ph || (ph === cur.ph && step === STEPS.length - 1));
+            });
+            hintEl.textContent = cur.hint;
+            metaEl.textContent = '第 ' + step + ' / ' + (STEPS.length - 1) + ' 步';
+            const calls = STEPS.slice(0, step + 1).filter(s => s.role === 'assistant' && s.tag === 'tool_call').length;
+            countEl.textContent = 'messages: ' + (step + 1) + ' 条 · 工具调用 ' + calls + ' 次 · 轮次 ' + (step === 0 ? 0 : (step <= 4 ? 1 : 2));
+            nextBtn.disabled = step >= STEPS.length - 1;
+            nextBtn.textContent = step >= STEPS.length - 1 ? '已结束' : '下一步 →';
+        }
+        nextBtn.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } });
+        resetBtn.addEventListener('click', () => { step = 0; render(); });
+        render();
+    })();
+
+    /* ================= 03 工具定义 ================= */
+    (function toolDefDemo() {
+        const TOOLS = [
+            { id: 'get_calendar', name: 'get_calendar', params: '(date)', bad: '查日程。', good: '查询某一天的已有日程，只读。' },
+            { id: 'update_event', name: 'update_event', params: '(event_id, time)', bad: '日程操作。', good: '修改一条已有日程的时间或标题。' },
+            { id: 'create_event', name: 'create_event', params: '(title, time)', bad: '新建日程，可指定标题和时间。', good: '新建一条日程，指定标题和时间。' }
+        ];
+        const TOKENS = [
+            { w: '改', v: 2 }, { w: '更新', v: 2 }, { w: '调整', v: 2 },
+            { w: '日程', v: 1 }, { w: '会议', v: 1 }, { w: '时间', v: 1 }, { w: '已有', v: 1 }, { w: '新建', v: 1 }, { w: '创建', v: 1 }, { w: '查询', v: 1 }
+        ];
+        const toolsEl = $('#tdTools'), pickEl = $('#tdPick'), metaEl = $('#tdMeta');
+        let preset = 'bad';
+        function build() {
+            toolsEl.innerHTML = TOOLS.map(t =>
+                '<div class="td-tool" data-id="' + t.id + '"><div class="td-name">' + t.name + '<span>参数 ' + esc(t.params) + '</span></div>' +
+                '<textarea rows="2" spellcheck="false" data-id="' + t.id + '">' + esc(t[preset]) + '</textarea></div>'
+            ).join('');
+        }
+        function render() {
+            const vals = {};
+            $$('textarea', toolsEl).forEach(ta => { vals[ta.dataset.id] = ta.value; });
+            const rows = TOOLS.map(t => {
+                const text = vals[t.id] || '';
+                const hits = TOKENS.filter(k => text.indexOf(k.w) >= 0);
+                const score = hits.reduce((s, k) => s + k.v, 0);
+                return { t: t, score: score, hits: hits.map(k => k.w) };
+            }).sort((a, b) => b.score - a.score || TOOLS.findIndex(x => x.id === a.t.id) - TOOLS.findIndex(x => x.id === b.t.id));
+            const max = Math.max(1, rows[0].score);
+            const best = rows[0];
+            const good = best.t.id === 'update_event';
+            $$('.td-tool', toolsEl).forEach(el => el.classList.toggle('on', el.dataset.id === best.t.id));
+            pickEl.innerHTML =
+                '<div class="td-utt">用户说：<b>「帮我把下周三的会改到下午三点」</b></div>' +
+                rows.map(r =>
+                    '<div class="td-row' + (r === best ? ' win' : '') + '"><span class="t">' + (r === best ? '✓ ' : '') + r.t.name + '</span>' +
+                    '<span class="track"><i class="fill" style="width:' + (r.score / max * 100).toFixed(1) + '%"></i></span>' +
+                    '<span class="s">' + r.score + '</span></div>'
+                ).join('') +
+                '<div class="td-verdict ' + (good ? 'good' : 'bad') + '">' + (good
+                    ? '<b>✓ 选对了</b>：用户要的是「改」，update_event 的描述里正好写了「修改已有日程」——对上了，模型就敢选它。'
+                    : '<b>✕ 选错了</b>：update_event 的描述只有「日程操作」四个字，模型看不出它是「改」，只好挑了描述里字更多的 create_event。') + '</div>' +
+                '<div class="td-hits">命中词：' + (best.hits.length ? best.hits.join(' / ') : '无') + '　·　得分越高越可能被选中</div>';
+            metaEl.textContent = good ? '结果：选对了 update_event' : '结果：选错了 create_event';
+        }
+        $('#tdPresets').addEventListener('click', e => {
+            const b = e.target.closest('.seg-btn');
+            if (!b) return;
+            preset = b.dataset.p;
+            $$('#tdPresets .seg-btn').forEach(x => x.classList.toggle('on', x === b));
+            build();
+            render();
+        });
+        toolsEl.addEventListener('input', render);
+        build();
+        render();
+    })();
+
+    /* ================= 04 调用协议 ================= */
+    (function protoDemo() {
+        const PM = [
+            { role: 'system', tok: 22, sum: '你是一个订票助手，只能通过工具查询和下单。', json: '{\n  "role": "system",\n  "content": "你是一个订票助手，只能通过工具查询和下单。"\n}' },
+            { role: 'user', tok: 28, sum: '帮我看看明天北京到上海最早的一班高铁，有票就订二等座。', json: '{\n  "role": "user",\n  "content": "帮我看看明天北京到上海最早的一班高铁，有票就订二等座。"\n}' },
+            { role: 'assistant', tok: 42, sum: 'tool_calls → search_trains{"from":"北京","to":"上海","date":"2026-12-30"}', json: '{\n  "role": "assistant",\n  "content": null,\n  "tool_calls": [{\n    "id": "call_a1",\n    "type": "function",\n    "function": {\n      "name": "search_trains",\n      "arguments": "{\\"from\\":\\"北京\\",\\"to\\":\\"上海\\",\\"date\\":\\"2026-12-30\\"}"\n    }\n  }]\n}' },
+            { role: 'tool', tok: 58, sum: '{"trains":[{"no":"G3","depart":"08:00","second":553}, …]}', json: '{\n  "role": "tool",\n  "tool_call_id": "call_a1",\n  "content": "{\\"trains\\":[{\\"no\\":\\"G3\\",\\"depart\\":\\"08:00\\",\\"second\\":553},{\\"no\\":\\"G7\\",\\"depart\\":\\"09:00\\",\\"second\\":553}]}"\n}' },
+            { role: 'assistant', tok: 34, sum: 'tool_calls → book_ticket{"train":"G3","seat":"二等座"}', json: '{\n  "role": "assistant",\n  "content": null,\n  "tool_calls": [{\n    "id": "call_a2",\n    "type": "function",\n    "function": {\n      "name": "book_ticket",\n      "arguments": "{\\"train\\":\\"G3\\",\\"seat\\":\\"二等座\\"}"\n    }\n  }]\n}' },
+            { role: 'tool', tok: 24, sum: '{"ok":true,"order_id":"20261230-8842","price":553}', json: '{\n  "role": "tool",\n  "tool_call_id": "call_a2",\n  "content": "{\\"ok\\":true,\\"order_id\\":\\"20261230-8842\\",\\"price\\":553}"\n}' },
+            { role: 'assistant', tok: 36, sum: '已订好：明天 G3 次 08:00，二等座 553 元，订单号 20261230-8842。', json: '{\n  "role": "assistant",\n  "content": "已订好：明天 G3 次 08:00 北京南→上海虹桥，二等座 553 元，订单号 20261230-8842。"\n}' }
+        ];
+        const msgsEl = $('#pmMsgs'), footEl = $('#pmFoot');
+        msgsEl.innerHTML = PM.map((m, i) =>
+            '<div class="pm-msg' + (i === 2 ? ' open' : '') + '" data-i="' + i + '">' +
+            '<div class="pm-head"><span class="pm-role ' + m.role + '">' + m.role.toUpperCase() + '</span>' +
+            '<span class="pm-sum">' + esc(m.sum) + '</span>' +
+            '<span class="pm-tok">' + m.tok + ' tok</span><span class="pm-caret">▶</span></div>' +
+            '<div class="pm-json"><pre>' + esc(m.json) + '</pre></div></div>'
+        ).join('');
+        const total = PM.reduce((s, m) => s + m.tok, 0);
+        footEl.innerHTML = '<span>消息 <b>' + PM.length + '</b> 条</span><span>上下文合计 ≈ <b>' + total + '</b> token</span><span>工具调用 <b>2</b> 次</span><span>第 2 次调用发送了 <b>5</b> 条</span>';
+        msgsEl.addEventListener('click', e => {
+            const head = e.target.closest('.pm-head');
+            if (!head) return;
+            head.parentElement.classList.toggle('open');
+        });
+    })();
+
+    /* ================= 05 两种写法 + 工具数量 ================= */
+    (function fmtDemo() {
+        const FM = {
+            react: {
+                meta: 'ReAct 文本协议',
+                html: '<span class="k">Thought:</span> 用户问明天北京天气，我需要先查天气。\n<span class="k">Action:</span> get_weather\n<span class="k">Action Input:</span> {"city": "北京", "date": "2026-12-30"}\n<span class="k">Observation:</span> <span class="v">{"weather": "小雨", "temp": "12~18℃"}</span>\n<span class="k">Thought:</span> 会下雨，接下来要设一个提醒。\n<span class="k">Action:</span> send_reminder\n<span class="k">Action Input:</span> {"text": "明天有雨带伞", "time": "07:30"}',
+                note: '做法：在系统提示里约定格式，模型输出带 Thought / Action 的文本，你的代码用正则把 Action 和 Action Input 抠出来。模型写歪一点（多一行、换个词）就解析失败——而且它还可能「脑补」一条 Observation。'
+            },
+            fc: {
+                meta: 'Function Calling',
+                html: '{\n  "role": "assistant",\n  "content": null,\n  "tool_calls": [{\n    "id": "call_1",\n    "type": "function",\n    "function": {\n      "name": "get_weather",\n      "arguments": "{\\"city\\":\\"北京\\",\\"date\\":\\"2026-12-30\\"}"\n    }\n  }]\n}\n\n{\n  "role": "tool",\n  "tool_call_id": "call_1",\n  "content": "{\\"weather\\":\\"小雨\\",\\"temp\\":\\"12~18℃\\"}"\n}',
+                note: '做法：模型原生输出 tool_calls 数组（name + arguments 字符串），结构由协议层保证合法；执行完用 tool 消息按 id 回填。不用正则，也不会把 Observation 编出来。'
+            }
+        };
+        const pre = $('#fmPre'), note = $('#fmNote'), meta = $('#fmMeta');
+        function show(m) {
+            pre.innerHTML = FM[m].html;
+            note.textContent = FM[m].note;
+            meta.textContent = FM[m].meta;
+        }
+        $('#fmSeg').addEventListener('click', e => {
+            const b = e.target.closest('.seg-btn');
+            if (!b) return;
+            $$('#fmSeg .seg-btn').forEach(x => x.classList.toggle('on', x === b));
+            show(b.dataset.m);
+        });
+        show('react');
+
+        /* 工具数量 */
+        const range = $('#tnRange'), val = $('#tnVal'), tok = $('#tnTok'), acc = $('#tnAcc'), all = $('#tnAll'), bar = $('#tnBar'), hint = $('#tnHint'), tmeta = $('#tnMeta'), accBox = $('#tnAccBox');
+        function renderTn() {
+            const n = parseInt(range.value, 10);
+            const t = n * 60;
+            const a = Math.round(98 - (n - 3) * (16 / 27));
+            val.textContent = n + ' 个';
+            tok.textContent = String(t);
+            acc.textContent = a + '%';
+            all.textContent = String(t * 5);
+            bar.style.width = (n / 30 * 100).toFixed(1) + '%';
+            tmeta.textContent = n + ' 个工具 · ' + t + ' token';
+            accBox.classList.toggle('warn', n > 15);
+            hint.textContent = n <= 8
+                ? '工具少的时候模型基本不会选错：每个描述都看得清清楚楚。'
+                : (n <= 15
+                    ? '开始互相干扰了：描述相似的几个工具之间，模型容易选错。'
+                    : '⚠ 超过 15 个：先按场景分组或粗筛，只把 3~5 个候选交给模型；或者用「先选分类、再选工具」两级路由。');
+        }
+        range.addEventListener('input', renderTn);
+        renderTn();
+    })();
+
+    /* ================= 06 四类故障 ================= */
+    (function faultDemo() {
+        const FL = [
+            {
+                name: '幻觉工具名',
+                sym: '模型调了一个你根本没注册的工具：<b>search_flight</b>（你注册的是 search_flights）。',
+                bad: '注册表里查不到 → 直接抛 KeyError，循环崩掉，用户只看到「出错了」。',
+                good: 'if call.name not in TOOLS:\n    return tool_msg(call.id, {\n        "error": "unknown tool: search_flight",\n        "available": ["search_trains", "book_ticket"]\n    })',
+                line: '把可用工具列表一起还回去，模型下一轮通常自己就改对了。工具名差一个字母很常见，别让它变成崩溃。',
+                motto: '查不到工具不是崩溃点，是给模型的一次纠错机会。'
+            },
+            {
+                name: '参数瞎编',
+                sym: 'schema 要 date: "2026-12-30"，模型传了 <b>"明天"</b>；或者漏了必填的 from。',
+                bad: '直接拿 arguments 去调 API → 400 Bad Request；更糟的是查了个不存在的日期，返回空结果，模型开始编。',
+                good: 'err = validate(call.arguments, schema)\nif err:\n    return tool_msg(call.id, {\n        "error": err,\n        "hint": "date 必须是 YYYY-MM-DD，今天是 2026-12-29"\n    })',
+                line: '把校验错误原文塞回去，模型下一轮基本都能改对；重试上限设 2 次，别无限重试。',
+                motto: '参数校验是唯一能拦住「模型瞎编」的地方——别省。'
+            },
+            {
+                name: '工具报错',
+                sym: '天气 API 超时、返回 500、或者被限流 429。',
+                bad: '把原始堆栈（甚至包含 key、内网地址）原样塞回给模型，浪费 token 还可能泄密；或者不捕获直接崩。',
+                good: 'try:\n    r = requests.get(url, timeout=5)\n    r.raise_for_status()\nexcept Exception:\n    return tool_msg(call.id, {\n        "error": "天气服务暂时不可用",\n        "retryable": true\n    })',
+                line: '只回「人话 + 能不能重试」，模型据此决定：重试、换个工具，还是直接告诉用户失败了。',
+                motto: '错误信息是写给模型看的，不是写给日志看的——短、清楚、带 retryable。'
+            },
+            {
+                name: '死循环',
+                sym: '同一组参数反复调同一个工具（分页游标没变），或者一直在重试一个永远失败的调用。',
+                bad: '循环没有上限 → 烧 token、超时、账单爆炸。',
+                good: 'for step in range(MAX_STEPS):            # 比如 10\n    if (call.name, call.arguments) in seen:  # 指纹重复\n        return "检测到重复调用，已停止"\n    seen.add((call.name, call.arguments))',
+                line: '再加一个 token 预算（比如单任务 20k），超了就直接收尾，把目前最好的结果返回给用户。',
+                motto: '循环必须有刹车：步数上限 + 重复指纹 + token 预算，三个一起上。'
+            }
+        ];
+        const tabsEl = $('#flTabs'), cardEl = $('#flCard'), metaEl = $('#flMeta');
+        let cur = 0;
+        tabsEl.innerHTML = FL.map((f, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(f.name) + '</button>').join('');
+        function render() {
+            const f = FL[cur];
+            cardEl.innerHTML =
+                '<p class="fl-sym">症状：' + f.sym + '</p>' +
+                '<div class="fl-lab bad">✕ 不处理的后果</div>' +
+                '<div class="fl-bad">' + esc(f.bad) + '</div>' +
+                '<div class="fl-lab good">✓ 正确做法</div>' +
+                '<div class="fl-good">' + esc(f.good) + '</div>' +
+                '<p class="fl-line">' + esc(f.line) + '</p>' +
+                '<p class="fl-motto">' + esc(f.motto) + '</p>';
+            metaEl.textContent = (cur + 1) + ' / ' + FL.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 07 记忆与状态 ================= */
+    (function memDemo() {
+        const TURNS = [
+            { n: '第 1 轮', txt: '用户：把下周三的会改到下午三点 ｜ 助手：已改到 15:00（+ 日程 JSON）', tok: 220 },
+            { n: '第 2 轮', txt: '用户：参会人加上李雷 ｜ 助手：已添加（+ 日程 JSON）', tok: 220 },
+            { n: '第 3 轮', txt: '用户：预算控制在 8000 以内 ｜ 助手：明白（+ 日程 JSON）', tok: 220, key: true },
+            { n: '第 4 轮', txt: '用户：会议室要 10 人的 ｜ 助手：已选 10 人会议室（+ 日程 JSON）', tok: 180 },
+            { n: '第 5 轮', txt: '用户：主题改成 Q4 复盘 ｜ 助手：已修改（+ 日程 JSON）', tok: 180 },
+            { n: '第 6 轮', txt: '用户：总结一下这场会的全部安排', tok: 150 }
+        ];
+        const SYS = 40, SUM = 70;
+        const sumText = '下周三的会议改到 15:00，参会人加了李雷，主题改为「Q4 复盘」，会议室 10 人。';
+        const turnsEl = $('#mmTurns'), sumEl = $('#mmSum'), factsEl = $('#mmFacts'), statEl = $('#mmStat'), warnEl = $('#mmWarn');
+        const range = $('#mmRange'), rval = $('#mmRangeVal'), sw = $('#mmSwitch'), swText = $('#mmSwText'), metaEl = $('#mmMeta');
+        let on = true;
+        function totalOf(arr) { return arr.reduce((s, t) => s + t.tok, 0); }
+        function render() {
+            const n = parseInt(range.value, 10);
+            const full = SYS + totalOf(TURNS);
+            const keepCount = on ? n : TURNS.length;
+            const cut = TURNS.length - keepCount;
+            const kept = TURNS.slice(cut);
+            const cur = on ? (cut === 0 ? full : SYS + SUM + totalOf(kept)) : full;
+            const budgetKept = !on || cut <= 2; // 第 3 轮（索引 2）还在保留区间里
+            rval.textContent = n + ' 轮';
+            range.disabled = !on;
+            sw.classList.toggle('on', on);
+            sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+            swText.textContent = on ? '开启' : '关闭';
+            metaEl.textContent = (on ? '压缩开启 · 保留 ' + n + ' 轮' : '压缩关闭 · 全量历史');
+            turnsEl.innerHTML = TURNS.map((t, i) => {
+                const isKept = i >= cut;
+                return '<div class="mm-turn ' + (isKept ? 'keep' : 'cut') + (t.key ? ' key' : '') + '">' +
+                    '<span class="n">' + t.n + '</span><span class="txt">' + esc(t.txt) + '</span><span class="tk">' + t.tok + '</span></div>';
+            }).join('');
+            sumEl.textContent = (on && cut > 0) ? sumText : (on ? '（没有历史可压，摘要不启用）' : '（压缩关闭，不生成摘要）');
+            const facts = [
+                { k: '时间 15:00', ok: true, from: '摘要' },
+                { k: '参会人 李雷', ok: true, from: '摘要' },
+                { k: '主题 Q4 复盘', ok: true, from: '摘要' },
+                { k: '会议室 10 人', ok: true, from: '摘要' },
+                { k: '预算 8000 元', ok: budgetKept, from: budgetKept ? '第 3 轮原文' : '已被压掉' }
+            ];
+            factsEl.innerHTML = facts.map(f => '<div class="mm-fact ' + (f.ok ? 'ok' : 'lost') + '"><i></i><span>' + f.k + ' <span style="color:#5a6c88">· ' + f.from + '</span></span></div>').join('');
+            const pct = Math.round((1 - cur / full) * 100);
+            statEl.innerHTML = '当前上下文 ≈ <b>' + cur + '</b> token ｜ 原始 <b>' + full + '</b>' + (pct > 0 ? ' ｜ 省 <b>' + pct + '%</b>' : '');
+            warnEl.textContent = !on
+                ? '未压缩：6 轮加上工具返回的 JSON 全在上下文里，合计 ' + full + ' token。再跑几轮就会顶到上限。'
+                : (cut === 0
+                    ? '保留全部 6 轮时摘要反而更占地方——压缩就没意义了，这里直接不生成。'
+                    : (budgetKept
+                        ? '✓ 「预算 8000」还在：它在第 3 轮原文里，保留 ' + n + ' 轮刚好带上了它。'
+                        : '⚠ 「预算 8000」被压掉了：它只出现在第 3 轮原文里，摘要没提。下一轮模型可能给出 2 万元的方案——重要约束要显式写进摘要。'));
+        }
+        sw.addEventListener('click', () => { on = !on; render(); });
+        range.addEventListener('input', render);
+        render();
+    })();
+
+    /* ================= 08 选型 ================= */
+    (function decDemo() {
+        const DEC = [
+            { name: '每天 9 点拉订单算环比发群', rec: 'Workflow', cls: 'flow', tag: '步骤固定，用代码串', cost: '1 次 LLM 调用 + 0 次循环', why: '拉数据 → 算环比 → 拼文案 → 发群，顺序永远一样，根本不需要模型决定下一步。模型只负责把数字写成人话。固定流程可测试、可重试、成本固定。', motto: '步骤固定的活，写成流水线：更便宜，也更稳。' },
+            { name: '客服：查订单 / 催发货 / 退款', rec: 'Agent', cls: 'agent', tag: '分支多，事先说不清', cost: '2~5 次 LLM 调用 + 1~3 次工具调用', why: '用户一句话里可能是三种意图，还经常先问一句再改口。规则写不全、写全了也维护不动——让模型自己决定查订单还是走退款，再把结果拼成回答。', motto: '分支说不清的活，交给 Agent 自己选工具。' },
+            { name: '修 bug：读报错→改代码→跑测试', rec: 'Agent', cls: 'agent', tag: '有反馈循环', cost: '5~15 次 LLM 调用 + 工具调用', why: '下一步做什么取决于上一步的结果：测试过了就收尾，没过就看报错再改。这是典型的「观察—决策」循环，Agent 的形态天然合适。', motto: '有反馈循环的活，才是 Agent 的主场。' },
+            { name: '给一万条评论打情感标签', rec: '单次调用', cls: 'once', tag: '一次性映射，没有状态', cost: '每条 1 次调用，可并发', why: '每条评论独立判断，不需要记住上一条、也不需要调工具。直接并发批量调用模型（或换更小的分类模型），又快又便宜。', motto: '一次性的映射，不需要循环——批量调用就完了。' }
+        ];
+        const tabsEl = $('#decTabs'), cardEl = $('#decCard'), metaEl = $('#decMeta'), barsEl = $('#decBars');
+        let cur = 0;
+        tabsEl.innerHTML = DEC.map((d, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = DEC[cur];
+            cardEl.innerHTML =
+                '<div class="dec-top"><span class="dec-rec ' + d.cls + '">' + d.rec + '</span><span class="dec-tag">' + esc(d.tag) + '</span><span class="dec-tag">· ' + esc(d.cost) + '</span></div>' +
+                '<p class="dec-why">' + esc(d.why) + '</p>' +
+                '<p class="dec-motto">' + esc(d.motto) + '</p>';
+            metaEl.textContent = (cur + 1) + ' / ' + DEC.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+        const BARS = [1, 3, 5, 10, 20].map(n => ({ n: n, p: Math.round(Math.pow(0.95, n) * 100) }));
+        barsEl.innerHTML = BARS.map(b => '<div class="dec-bar' + (b.p < 80 ? ' low' : '') + '"><b>' + b.p + '%</b><i style="height:' + Math.round(b.p * 0.68) + 'px"></i><span>' + b.n + ' 步</span></div>').join('');
+    })();
+
+
+})();
+</script>
+</body>
+</html>
