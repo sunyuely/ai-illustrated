@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多 Agent 协作 · 交互式图解</title>
+<style>
+    :root {
+        --bg: #060a13; --ink: #eef4fd; --body: #b3c2d9; --muted: #8496b3; --dim: #5a6c88;
+        --line: rgba(140, 170, 220, .14); --line2: rgba(140, 170, 220, .26);
+        --cyan: #5fd4ea; --violet: #a78bfa; --amber: #ffc857; --pink: #ff7d9c; --green: #6ee7a8; --blue: #6ea8ff;
+        --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+        --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+        margin: 0; font-family: var(--sans); font-size: 16px; line-height: 1.8; color: var(--body);
+        background:
+            radial-gradient(1100px 720px at 86% -6%, rgba(95, 212, 234, .13), transparent 62%),
+            radial-gradient(900px 640px at -4% 16%, rgba(167, 139, 250, .12), transparent 62%),
+            radial-gradient(1000px 700px at 72% 100%, rgba(255, 200, 87, .06), transparent 62%),
+            var(--bg);
+        -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    body::before {
+        content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-image: linear-gradient(rgba(140, 170, 220, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(140, 170, 220, .045) 1px, transparent 1px);
+        background-size: 56px 56px;
+        -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+        mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 25%, transparent 78%);
+    }
+    ::selection { background: rgba(95, 212, 234, .32); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #070b14; }
+    ::-webkit-scrollbar-thumb { background: #24324b; border-radius: 5px; border: 2px solid #070b14; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; }
+    strong { color: #eaf1fb; font-weight: 600; }
+    input[type=range] { accent-color: var(--cyan); cursor: pointer; height: 22px; }
+
+    .scroll-progress { position: fixed; left: 0; top: 0; right: 0; height: 3px; z-index: 60; background: rgba(255, 255, 255, .04); }
+    .scroll-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); }
+
+    .toc { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); width: 176px; z-index: 40; display: none; flex-direction: column; gap: 2px; padding: 14px 10px 12px; border-radius: 16px; background: rgba(9, 14, 26, .74); border: 1px solid var(--line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    @media (min-width: 1540px) { .toc { display: flex; } }
+    .toc-title { font: 600 10.5px var(--mono); letter-spacing: 2.5px; color: var(--dim); padding: 2px 8px 8px; }
+    .toc a { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--muted); transition: .2s; }
+    .toc a b { font: 600 10.5px var(--mono); color: var(--dim); }
+    .toc a:hover { color: var(--ink); background: rgba(255, 255, 255, .04); }
+    .toc a.on { color: var(--ink); background: rgba(95, 212, 234, .08); }
+    .toc a.on b { color: var(--cyan); }
+    main { position: relative; z-index: 1; }
+
+    .kicker { display: flex; align-items: center; gap: 12px; font: 600 12.5px var(--mono); letter-spacing: 2.5px; color: var(--muted); margin-bottom: 20px; }
+    .kicker i { display: block; width: 26px; height: 1px; background: linear-gradient(90deg, var(--cyan), transparent); }
+    .kicker b { font-weight: 700; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .grad { background: linear-gradient(100deg, #5fd4ea 5%, #a78bfa 52%, #ff7d9c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 999px; border: none; cursor: pointer; font: 700 15px var(--sans); color: #051018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); box-shadow: 0 14px 34px -14px rgba(95, 212, 234, .6); transition: .2s; }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; transform: none; filter: none; }
+    .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 22px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255, 255, 255, .03); color: #d5e1f3; cursor: pointer; font: 600 15px var(--sans); transition: .2s; }
+    .btn-ghost:hover { border-color: rgba(95, 212, 234, .5); color: #eaf6fd; background: rgba(95, 212, 234, .06); }
+    .btn-sm { padding: 8px 16px; font-size: 13.5px; }
+    .js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+    .js .reveal.in { opacity: 1; transform: none; }
+    body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
+
+    .hero { min-height: 100vh; display: flex; align-items: center; padding: 92px 0 56px; }
+    .hero-inner { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 1.04fr .96fr; gap: 54px; align-items: center; }
+    .hero h1 { font-size: clamp(34px, 3.9vw, 50px); line-height: 1.18; letter-spacing: -1px; color: #f3f8ff; margin: 0 0 24px; font-weight: 800; }
+    .hero-lead { font-size: 18px; line-height: 1.9; color: #b3c2d9; margin: 0 0 26px; max-width: 540px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+    .hero-meta span { font: 12.5px var(--mono); color: var(--muted); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-card { border-radius: 20px; overflow: hidden; border: 1px solid var(--line2); background: linear-gradient(180deg, rgba(18, 28, 50, .92), rgba(9, 15, 28, .95)); box-shadow: 0 44px 96px -44px rgba(0, 0, 0, .95), 0 0 90px -36px rgba(95, 212, 234, .35); }
+    .hc-bar { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .022); }
+    .dots { display: flex; gap: 7px; } .dots i { display: block; width: 11px; height: 11px; border-radius: 50%; }
+    .dots .r { background: #ff7d9c; } .dots .y { background: #ffc857; } .dots .g { background: #6ee7a8; }
+    .hc-title { font: 12.5px var(--mono); color: #9db1cf; }
+    .hc-badge { margin-left: auto; font: 600 11px var(--mono); color: var(--cyan); padding: 3px 9px; border-radius: 999px; background: rgba(95, 212, 234, .1); border: 1px solid rgba(95, 212, 234, .22); }
+    .hc-body { padding: 18px 22px 20px; }
+    .hc-label { font: 10.5px var(--mono); letter-spacing: 2px; color: var(--dim); margin-bottom: 5px; }
+    .hc-label.mt { margin-top: 11px; }
+    .hc-text { font-size: 17px; font-weight: 700; line-height: 1.5; color: #e9f0fb; }
+    .hc-code { font: 12.5px/1.6 var(--mono); color: #cfe3f5; background: rgba(6, 10, 20, .62); border: 1px solid rgba(140, 170, 220, .14); border-radius: 9px; padding: 7px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-code.res { color: #9af0c4; border-color: rgba(110, 231, 168, .22); background: rgba(110, 231, 168, .05); }
+    .hc-ans { font-size: 15px; line-height: 1.85; color: #dbe6f6; }
+
+    .sec { position: relative; padding: 92px 0 22px; }
+    .sec-inner { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+    .sec-head { margin-bottom: 32px; }
+    .sec h2 { font-size: clamp(27px, 3.2vw, 39px); line-height: 1.28; letter-spacing: -.3px; color: #f0f6ff; margin: 0 0 18px; font-weight: 700; text-wrap: balance; }
+    .lead { font-size: 18px; line-height: 1.95; color: #aebdd4; margin: 0; max-width: 900px; }
+    .callout { margin-top: 26px; padding: 20px 24px; border-radius: 16px; border: 1px solid rgba(95, 212, 234, .2); background: linear-gradient(135deg, rgba(95, 212, 234, .07), rgba(167, 139, 250, .05)); }
+    .callout-title { font: 700 12px var(--mono); letter-spacing: 2px; color: var(--cyan); margin-bottom: 8px; }
+    .callout p { margin: 0; font-size: 15.5px; color: #bccbe0; line-height: 1.9; }
+    .fineprint { font-size: 13px; color: var(--dim); margin: 16px 0 0; line-height: 1.8; }
+
+    .demo-card { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(17, 27, 47, .86), rgba(11, 18, 32, .88)); box-shadow: 0 34px 80px -48px rgba(0, 0, 0, .9); }
+    .dc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(140, 170, 220, .1); background: rgba(255, 255, 255, .02); }
+    .dc-title { font-size: 14px; font-weight: 600; color: #dbe6f8; letter-spacing: .4px; }
+    .dc-meta { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+    .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(140, 170, 220, .08); border: 1px solid var(--line); }
+    .seg-btn { padding: 5px 12px; border-radius: 999px; border: none; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: .2s; white-space: nowrap; }
+    .seg-btn.on { background: rgba(255, 200, 87, .16); color: #ffd98a; font-weight: 600; }
+    .chip-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted); font-size: 13.5px; cursor: pointer; transition: .2s; }
+    .chip-btn:hover { color: var(--ink); border-color: var(--line2); }
+    .chip-btn.on { color: #061018; background: linear-gradient(120deg, #5fd4ea, #a78bfa); border-color: transparent; font-weight: 600; }
+
+    .code { margin: 0; padding: 14px 16px; border-radius: 12px; background: rgba(6, 10, 20, .72); border: 1px solid rgba(140, 170, 220, .14); font: 12.5px/1.75 var(--mono); color: #cfe3f5; overflow-x: auto; white-space: pre; }
+    .code .cm { color: #5a6c88; }
+    .code .kw { color: #c4b5fd; }
+    .code .fn { color: #8fe3f2; }
+    .code .st { color: #ffd98a; }
+
+    /* 01 什么时候才需要 */
+    .nd-body { padding: 16px 18px 18px; }
+    .nd-ctl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .nd-ctl label { font-size: 13.5px; color: var(--muted); }
+    .nd-ctl input[type=range] { flex: 1; min-width: 120px; max-width: 300px; }
+    .nd-ctl b { font: 600 13px var(--mono); color: var(--cyan); }
+    .nd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+    .nd-card { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); }
+    .nd-card h4 { margin: 0; font-size: 13.5px; color: #dbe6f6; display: flex; align-items: center; gap: 8px; }
+    .nd-tag { font: 700 10.5px var(--mono); padding: 2px 8px; border-radius: 999px; letter-spacing: 1px; }
+    .nd-card.solo .nd-tag { color: #ffb3c4; background: rgba(255, 125, 156, .12); border: 1px solid rgba(255, 125, 156, .3); }
+    .nd-card.para { border-color: rgba(110, 231, 168, .32); background: rgba(110, 231, 168, .04); }
+    .nd-card.para .nd-tag { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .3); }
+    .nd-big { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; }
+    .nd-big b { font: 700 28px/1.1 var(--mono); color: #eaf1fb; }
+    .nd-big span { font-size: 12px; color: var(--dim); }
+    .nd-metric { margin-top: 10px; }
+    .nd-metric .l { display: flex; justify-content: space-between; gap: 8px; font: 11.5px var(--mono); color: var(--muted); margin-bottom: 4px; }
+    .nd-metric .l b { color: #dbe6f6; font-weight: 600; }
+    .nd-track { height: 7px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .nd-track i { display: block; height: 100%; border-radius: 4px; transition: width .25s; }
+    .nd-card.solo .nd-track i { background: linear-gradient(90deg, #ff7d9c, #ffb86b); }
+    .nd-card.para .nd-track i { background: linear-gradient(90deg, #5fd4ea, #6ee7a8); }
+    .nd-sub { margin: 8px 0 0; font-size: 12px; color: var(--dim); line-height: 1.7; }
+    .nd-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.8; min-height: 46px; }
+
+    /* 02 四种拓扑 */
+    .tp-body { padding: 16px 18px 18px; }
+    .tp-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tp-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .tp-fig { padding: 8px; border-radius: 14px; border: 1px solid var(--line); background: rgba(6, 10, 20, .6); }
+    .tp-fig svg { display: block; width: 100%; height: auto; }
+    .tp-info h4 { margin: 0 0 6px; font-size: 15px; color: #eaf1fb; }
+    .tp-en { font: 600 11px var(--mono); letter-spacing: 1.5px; color: var(--dim); margin-left: 6px; }
+    .tp-line { font-size: 14px; line-height: 1.85; color: #c3d2e8; margin: 0 0 8px; }
+    .tp-rows { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 0; }
+    .tp-row { display: flex; gap: 10px; font-size: 13px; line-height: 1.75; color: #b3c2d9; }
+    .tp-row span { flex: none; width: 62px; font: 600 11px var(--mono); letter-spacing: 1px; color: var(--dim); padding-top: 3px; }
+    .tp-row.good span { color: #8ff0c2; }
+    .tp-row.risk span { color: #ff9db4; }
+    .tp-row.eg span { color: #ffd98a; }
+
+    /* 03 派活任务书 */
+    .br-body { padding: 16px 18px 18px; }
+    .br-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .br-top-label { font-size: 13px; color: var(--muted); }
+    .br-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .br-col h5 { margin: 0 0 6px; font: 600 11px var(--mono); letter-spacing: 1.5px; color: var(--dim); }
+    .br-text { width: 100%; min-height: 178px; resize: vertical; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(6, 10, 20, .72); color: #dbe6f6; font: 13px/1.75 var(--sans); outline: none; display: block; }
+    .br-text:focus { border-color: rgba(95, 212, 234, .5); }
+    .br-out { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .br-out.bad { border-color: rgba(255, 125, 156, .3); background: rgba(255, 125, 156, .04); }
+    .br-out.good { border-color: rgba(110, 231, 168, .3); background: rgba(110, 231, 168, .04); }
+    .br-res { font: 12.5px/1.75 var(--mono); color: #cfe3f5; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
+    .br-chk { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+    .br-chk li { font-size: 12.5px; color: #b3c2d9; display: flex; align-items: center; gap: 7px; }
+    .br-chk li i { width: 16px; height: 16px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font: 700 10px var(--mono); font-style: normal; }
+    .br-chk li.ok { color: #8ff0c2; } .br-chk li.ok i { background: rgba(110, 231, 168, .18); color: #8ff0c2; }
+    .br-chk li.no { color: #ff9db4; } .br-chk li.no i { background: rgba(255, 125, 156, .16); color: #ff9db4; }
+    .br-verdict { margin: 10px 0 0; font-size: 13px; line-height: 1.8; color: #b3c2d9; min-height: 46px; }
+    .br-verdict b { color: #ffd98a; }
+    .br-hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); line-height: 1.8; }
+
+    /* 04 交接 */
+    .hf-body { padding: 16px 18px 18px; }
+    .hf-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .hf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .hf-col h5 { margin: 0 0 6px; font: 600 11px var(--mono); letter-spacing: 1.5px; color: var(--dim); }
+    .hf-code { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(140, 170, 220, .16); background: rgba(6, 10, 20, .72); font: 12px/1.75 var(--mono); color: #cfe3f5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .hf-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+    .hf-list li { position: relative; padding-left: 16px; font-size: 12.5px; line-height: 1.75; color: #b3c2d9; }
+    .hf-list li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+    .hf-list li.ok { color: #bfe9d3; } .hf-list li.ok::before { background: var(--green); }
+    .hf-list li.no { color: #ffb3c4; } .hf-list li.no::before { background: var(--pink); }
+    .hf-stats { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+    .hf-stats b { font-family: var(--mono); color: #eaf1fb; font-size: 14px; }
+    .hf-verdict { margin: 12px 0 0; padding: 10px 12px; border-radius: 11px; border: 1px dashed rgba(140, 170, 220, .22); font-size: 13px; line-height: 1.8; color: #b3c2d9; }
+    .hf-verdict b { color: #ffd98a; }
+
+    /* 05 并行与汇聚 */
+    .fan-body { padding: 16px 18px 18px; }
+    .fan-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .fan-ctl-label { font-size: 13px; color: var(--muted); margin-right: 2px; }
+    .fan-grid { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .fan-src { display: flex; flex-direction: column; gap: 8px; }
+    .fan-agent { padding: 9px 11px; border-radius: 11px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); }
+    .fan-agent h6 { margin: 0 0 4px; font: 600 11px var(--mono); letter-spacing: 1px; color: var(--cyan); }
+    .fan-agent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .fan-agent li { font: 11.5px/1.7 var(--mono); color: #b3c2d9; }
+    .fan-merge { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .fan-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+    .fan-stats b { font-family: var(--mono); color: #eaf1fb; font-size: 13.5px; }
+    .fan-stats .warn b { color: #ff9db4; }
+    .fan-rows { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .fan-row { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--line); background: rgba(6, 10, 20, .5); font-size: 12.5px; color: #dbe6f6; }
+    .fan-row .nm { font: 600 12px var(--mono); color: #eaf1fb; width: 44px; flex: none; }
+    .fan-row .pr { font: 12px var(--mono); color: #cfe3f5; flex: 1; min-width: 0; }
+    .fan-row .st { font: 600 10.5px var(--mono); padding: 2px 7px; border-radius: 999px; flex: none; white-space: nowrap; }
+    .fan-row.ok .st { color: #8ff0c2; background: rgba(110, 231, 168, .12); border: 1px solid rgba(110, 231, 168, .28); }
+    .fan-row.dup { border-color: rgba(255, 200, 87, .3); }
+    .fan-row.dup .st { color: #ffd98a; background: rgba(255, 200, 87, .12); border: 1px solid rgba(255, 200, 87, .3); }
+    .fan-row.conf { border-color: rgba(255, 125, 156, .4); background: rgba(255, 125, 156, .05); }
+    .fan-row.conf .st { color: #ff9db4; background: rgba(255, 125, 156, .12); border: 1px solid rgba(255, 125, 156, .3); }
+    .fan-row.low .st { color: #c4b5fd; background: rgba(167, 139, 250, .12); border: 1px solid rgba(167, 139, 250, .3); }
+    .fan-ans { font-size: 13px; line-height: 1.8; color: #b3c2d9; min-height: 46px; }
+    .fan-ans b { color: #eaf1fb; }
+    .fan-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.8; }
+
+    /* 06 翻车 */
+    .fl-body { padding: 16px 18px 18px; }
+    .fl-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .fl-card { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .fl-sym { font-size: 14px; line-height: 1.85; color: #dbe6f6; margin: 0 0 12px; }
+    .fl-sym b { color: #ff9db4; font-weight: 600; margin-right: 6px; }
+    .fl-lab { font: 600 11px var(--mono); letter-spacing: 1.5px; margin-bottom: 5px; }
+    .fl-lab.bad { color: #ff9db4; }
+    .fl-lab.good { color: #8ff0c2; }
+    .fl-bad { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 125, 156, .25); background: rgba(255, 125, 156, .05); font: 12px/1.75 var(--mono); color: #ffc4d2; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fl-good { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(110, 231, 168, .25); background: rgba(110, 231, 168, .05); font: 12px/1.75 var(--mono); color: #b6f0d2; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fl-line { font-size: 13.5px; line-height: 1.85; color: #b3c2d9; margin: 0 0 6px; }
+    .fl-line b { color: #eaf1fb; }
+    .fl-motto { margin: 10px 0 0; font-size: 13.5px; color: #ffd98a; line-height: 1.8; }
+
+    /* 07 成本账 */
+    .cost-body { padding: 16px 18px 18px; }
+    .cost-top { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 10px; }
+    .cost-ctl { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); }
+    .cost-ctl input[type=range] { width: 150px; }
+    .cost-ctl b { font: 600 13px var(--mono); color: var(--cyan); }
+    .cost-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 12px; }
+    .cost-stat { padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); background: rgba(8, 13, 25, .5); }
+    .cost-stat span { display: block; font-size: 12px; color: var(--dim); }
+    .cost-stat b { font: 700 20px var(--mono); color: #eaf1fb; }
+    .cost-stat.warn b { color: #ffb3c4; }
+    .cost-stat small { font: 11px var(--mono); color: var(--dim); margin-left: 3px; }
+    .cost-bars { display: flex; flex-direction: column; gap: 10px; }
+    .cost-bar .l { display: flex; justify-content: space-between; gap: 8px; font: 11.5px var(--mono); color: var(--muted); margin-bottom: 4px; }
+    .cost-bar .l b { color: #dbe6f6; font-weight: 600; }
+    .cost-track { height: 8px; border-radius: 4px; background: rgba(140, 170, 220, .12); overflow: hidden; }
+    .cost-track i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5fd4ea, #a78bfa); transition: width .25s; }
+    .cost-track.hot i { background: linear-gradient(90deg, #ffc857, #ff7d9c); }
+    .cost-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.8; min-height: 46px; }
+    .cost-hint b { color: #ffd98a; }
+
+    /* 08 三问与框架 */
+    .pick-body { padding: 16px 18px 18px; }
+    .pick-qs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .pick-q { padding: 9px 11px; border-radius: 11px; border: 1px solid rgba(95, 212, 234, .2); background: rgba(95, 212, 234, .05); font-size: 12.5px; line-height: 1.7; color: #c3d2e8; }
+    .pick-q b { display: block; font: 700 10.5px var(--mono); letter-spacing: 1.5px; color: var(--cyan); margin-bottom: 2px; }
+    .pick-rule { margin: 0 0 14px; font-size: 13px; line-height: 1.8; color: #b3c2d9; }
+    .pick-rule b { color: #ffd98a; }
+    .dec-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .dec-card { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(8, 13, 25, .55); }
+    .dec-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .dec-rec { font: 700 13px var(--mono); padding: 4px 12px; border-radius: 999px; }
+    .dec-rec.agent { color: #061018; background: linear-gradient(120deg, #ffc857, #ff9a6b); }
+    .dec-rec.flow { color: #061018; background: linear-gradient(120deg, #6ee7a8, #5fd4ea); }
+    .dec-rec.once { color: #061018; background: linear-gradient(120deg, #c4b5fd, #8fe3f2); }
+    .dec-tag { font-size: 13px; color: var(--muted); }
+    .dec-why { font-size: 14px; line-height: 1.85; color: #b3c2d9; margin: 0 0 6px; }
+    .pick-fw { margin: 6px 0 0; font-size: 13.5px; line-height: 1.8; color: #cfe3f5; }
+    .pick-fw b { font-family: var(--mono); font-size: 12.5px; color: #8fe3f2; margin-right: 6px; }
+    .dec-motto { margin: 8px 0 0; font-size: 13.5px; color: #ffd98a; line-height: 1.8; }
+    .fw-wrap { margin-top: 16px; }
+    .fw-title { font: 600 11.5px var(--mono); letter-spacing: 1.5px; color: var(--dim); margin-bottom: 8px; }
+    .fw-list { display: flex; flex-direction: column; gap: 6px; }
+    .fw-row { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 10px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: rgba(8, 13, 25, .45); }
+    .fw-name { font: 600 12.5px var(--mono); color: #8fe3f2; }
+    .fw-desc { font-size: 12.5px; line-height: 1.7; color: #b3c2d9; }
+    .fw-desc b { color: #eaf1fb; }
+    .fw-note { margin: 10px 0 0; font-size: 12px; color: var(--dim); line-height: 1.8; }
+
+    .foot { padding: 64px 0 48px; text-align: center; }
+    .foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px; }
+    .foot-links a { font-size: 12.5px; color: var(--muted); padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); }
+    .foot-links a:hover { color: var(--ink); border-color: var(--line2); }
+    .foot p { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.9; }
+
+    @media (max-width: 880px) {
+        .hero-inner { grid-template-columns: 1fr; gap: 34px; padding: 0 20px; }
+        .sec-inner { padding: 0 18px; }
+        .nd-grid, .tp-grid, .br-grid, .hf-grid, .fan-grid { grid-template-columns: minmax(0, 1fr); }
+        .pick-qs { grid-template-columns: 1fr; }
+        .tp-fig { max-width: 340px; }
+    }
+    @media (max-width: 560px) {
+        .dc-head { flex-wrap: wrap; row-gap: 4px; }
+        .dc-title { flex: 1 1 100%; font-size: 13px; }
+        .dc-meta { font-size: 11.5px; }
+        .code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    }
+    @media (max-width: 520px) {
+        .hero { padding: 72px 0 40px; }
+        .hero h1 { font-size: 34px; }
+        .hero-lead { font-size: 16px; }
+        .kicker { font-size: 11px; letter-spacing: 1.6px; }
+        .sec { padding: 66px 0 18px; }
+        .sec h2 { font-size: 25px; }
+        .lead { font-size: 16px; }
+        .cost-stats { grid-template-columns: 1fr; }
+        .fw-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+        .hc-body { padding: 16px 18px 18px; }
+        .hc-code { white-space: normal; word-break: break-all; }
+    }
+</style>
+</head>
+<body>
+<div class="scroll-progress"><i id="scrollBar"></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <marker id="mCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5fd4ea"/></marker>
+    <marker id="mGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6ee7a8"/></marker>
+    <marker id="mPink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff7d9c"/></marker>
+    <marker id="mViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker>
+</defs></svg>
+
+<nav class="toc" aria-label="目录">
+    <div class="toc-title">CONTENTS</div>
+    <a href="#sec-1" data-t="sec-1"><b>01</b>什么时候才需要</a>
+    <a href="#sec-2" data-t="sec-2"><b>02</b>四种拓扑</a>
+    <a href="#sec-3" data-t="sec-3"><b>03</b>派活任务书</a>
+    <a href="#sec-4" data-t="sec-4"><b>04</b>交接传什么</a>
+    <a href="#sec-5" data-t="sec-5"><b>05</b>并行与汇聚</a>
+    <a href="#sec-6" data-t="sec-6"><b>06</b>四种翻车</a>
+    <a href="#sec-7" data-t="sec-7"><b>07</b>成本账</a>
+    <a href="#sec-8" data-t="sec-8"><b>08</b>三问与框架</a>
+</nav>
+
+<main>
+<header class="hero" id="top">
+    <div class="hero-inner">
+        <div>
+            <div class="kicker"><i></i><span><b>MULTI-AGENT</b> &nbsp;·&nbsp; 交互式图解</span></div>
+            <h1>一个 Agent 不够用，<br>就<span class="grad">多叫几个</span>？</h1>
+            <p class="hero-lead">单 Agent 跑长了会忘、会糊。把活拆给几个子代理分头干，快是真快——贵也是真贵，还更容易翻车。这篇用 8 个能动手的演示，讲清多 Agent 什么时候该用、怎么搭、什么时候别碰。</p>
+            <div class="hero-meta"><span>8 个交互演示</span><span>单文件 · 零依赖</span><span>示意数据</span></div>
+            <div class="hero-cta">
+                <a class="btn-primary" href="#sec-1">开始读 <span>→</span></a>
+                <a class="btn-ghost" href="#sec-2">直接看四种拓扑</a>
+            </div>
+        </div>
+        <div class="hero-card">
+            <div class="hc-bar">
+                <div class="dots"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+                <span class="hc-title">orchestrator-trace</span>
+                <span class="hc-badge">1 主控 · 3 子代理</span>
+            </div>
+            <div class="hc-body">
+                <div class="hc-label">USER</div>
+                <div class="hc-text">查清三家国产大模型 API 的价格，做成对比表</div>
+                <div class="hc-label mt">STEP 1 · SPAWN × 3</div>
+                <div class="hc-code">sub: pricing-a / pricing-b / pricing-c（各自一个干净窗口）</div>
+                <div class="hc-label mt">STEP 1 · RESULT × 3</div>
+                <div class="hc-code res">3 份摘要 · 各约 180 token（原网页共 8 页）</div>
+                <div class="hc-label mt">STEP 2 · MERGE</div>
+                <div class="hc-code">去重 11 条 → 5 条 · 冲突 1 条已回源</div>
+                <div class="hc-label mt">ANSWER</div>
+                <div class="hc-ans">对比表 + 3 处引用。主控窗口只多了 540 token——三份网页的原文从没进过它的上下文。</div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<!-- ============ 01 ============ -->
+<section class="sec" id="sec-1">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>01 / 08</div>
+            <h2>一个 Agent 什么时候<br>才真的不够用？</h2>
+            <p class="lead">单 Agent 撞墙的方式很朴素：读的资料越多，窗口越满；步骤越长，等得越久。多 Agent 的第一个价值，是把一个装满的窗口，拆成 n 个半满的窗口——顺带把等待并行掉。</p>
+        </div>
+        <div class="demo-card reveal" id="needDemo">
+            <div class="dc-head">
+                <span class="dc-title">同一个任务：读 n 份资料再汇总</span>
+                <span class="dc-meta" id="needMeta">n = 3</span>
+            </div>
+            <div class="nd-body">
+                <div class="nd-ctl">
+                    <label for="needRange">子任务数</label>
+                    <input type="range" id="needRange" min="1" max="6" step="1" value="3" aria-label="子任务数">
+                    <b id="needVal">3 份</b>
+                </div>
+                <div class="nd-grid">
+                    <div class="nd-card solo">
+                        <h4><span class="nd-tag">SOLO</span>单 Agent 顺序做</h4>
+                        <div class="nd-big"><b id="ndSoloTime">120</b><span>秒 · 一份一份读</span></div>
+                        <div class="nd-metric">
+                            <div class="l"><span>主控上下文</span><b id="ndSoloCtx">28k</b></div>
+                            <div class="nd-track"><i id="ndSoloCtxBar" style="width:0"></i></div>
+                        </div>
+                        <p class="nd-sub">每一页原文都留在窗口里，一步不落。</p>
+                    </div>
+                    <div class="nd-card para">
+                        <h4><span class="nd-tag">LEAD + N</span>主控 + 子代理并行</h4>
+                        <div class="nd-big"><b id="ndParaTime">50</b><span>秒 · 同时读，主控只收摘要</span></div>
+                        <div class="nd-metric">
+                            <div class="l"><span>主控上下文</span><b id="ndParaCtx">5.8k</b></div>
+                            <div class="nd-track"><i id="ndParaCtxBar" style="width:0"></i></div>
+                        </div>
+                        <p class="nd-sub" id="ndParaSub">每个子代理各自读 1 份（8k），只回 3 行结论（0.6k）。</p>
+                    </div>
+                </div>
+                <p class="nd-hint" id="ndHint"></p>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>多 Agent 买的不是「更聪明」，是<strong>并行的时间</strong>和<strong>更大的总上下文</strong>。单 Agent 能做完的，别拆——每拆一次，就多一份派活、交接和汇总的成本。</p>
+        </div>
+        <p class="fineprint">示意数据：每份资料按 8k token、读一份 40 秒估算。Anthropic 的工程复盘里，主控上下文超过 200k token 会被截断，所以他们把研究计划单独存进 memory。</p>
+    </div>
+</section>
+
+<!-- ============ 02 ============ -->
+<section class="sec" id="sec-2">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>02 / 08</div>
+            <h2>四种拓扑：<br>生产里最常用哪种？</h2>
+            <p class="lead">「多 Agent」不是只有「一群 Agent 开会」一种长相。把消息画出来会发现，真正决定成败的是三件事：谁派活、谁看得到谁的上下文、结果怎么合。</p>
+        </div>
+        <div class="demo-card reveal" id="topoDemo">
+            <div class="dc-head">
+                <span class="dc-title">四种拓扑 · 点一下看消息怎么流</span>
+                <span class="dc-meta" id="tpMeta">1 / 4</span>
+            </div>
+            <div class="tp-body">
+                <div class="tp-tabs" id="tpTabs"></div>
+                <div class="tp-grid">
+                    <div class="tp-fig" id="tpFig"></div>
+                    <div class="tp-info" id="tpInfo"></div>
+                </div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>生产里最常见的是<strong>主控 + 只读子代理</strong>：子代理只负责查和总结，不做决定；要一起做决定的事，留在一条线程里。「一群 Agent 开会」演示好看，账单难看。</p>
+        </div>
+        <p class="fineprint">Anthropic 的 Research 功能用的就是主控-工人拓扑：Claude Opus 4 做为主控、Claude Sonnet 4 做子代理，在内部研究评测上比单 Agent 的 Opus 4 高 90.2%。</p>
+    </div>
+</section>
+
+<!-- ============ 03 ============ -->
+<section class="sec" id="sec-3">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>03 / 08</div>
+            <h2>子代理只看得到<br>你给它的那段话</h2>
+            <p class="lead">主控和子代理之间没有「默契」。子代理的窗口是干净的：它不知道主控聊过什么、为什么派它来。任务书写糊了，它就按自己的理解猜——于是两个子代理搜同一批网页，或者交回来一段没法用的散文。</p>
+        </div>
+        <div class="demo-card reveal" id="briefDemo">
+            <div class="dc-head">
+                <span class="dc-title">给子代理派活 · 改任务书看它交回什么</span>
+                <span class="dc-meta" id="brMeta">检查 0 / 4</span>
+            </div>
+            <div class="br-body">
+                <div class="br-top">
+                    <span class="br-top-label">任务书</span>
+                    <div class="seg" id="brPresets">
+                        <button class="seg-btn on" data-p="vague" type="button">差</button>
+                        <button class="seg-btn" data-p="good" type="button">好</button>
+                    </div>
+                    <span class="br-top-label">（可以直接改，看输出怎么变）</span>
+                </div>
+                <div class="br-grid">
+                    <div class="br-col">
+                        <h5>主控 → 子代理</h5>
+                        <textarea class="br-text" id="brText" spellcheck="false" aria-label="任务书"></textarea>
+                    </div>
+                    <div class="br-col">
+                        <h5>子代理 → 主控</h5>
+                        <div class="br-out bad" id="brOut">
+                            <pre class="br-res" id="brRes"></pre>
+                            <ul class="br-chk" id="brChk"></ul>
+                        </div>
+                    </div>
+                </div>
+                <p class="br-verdict" id="brVerdict"></p>
+                <p class="br-hint">Anthropic 的教训：委派写得含糊，子代理会互相重复搜索；早期版本甚至在简单问题上派出 50 个子代理——所以任务书里还要写一条规模规则：什么时候一个就够，什么时候才多派。</p>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>任务书四件套：<strong>目标、边界、输入、输出格式</strong>。再加一条规模规则：简单问题一个子代理就够，别派一堆。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 04 ============ -->
+<section class="sec" id="sec-4">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>04 / 08</div>
+            <h2>交接：传结论，<br>还是传整个对话？</h2>
+            <p class="lead">两个 Agent 之间能传的东西只有一样：消息。但消息里放什么，决定了它是协作还是灾难——把整段对话复制过去，token 翻倍；只给一句摘要，隐式决定全丢。</p>
+        </div>
+        <div class="demo-card reveal" id="handoffDemo">
+            <div class="dc-head">
+                <span class="dc-title">交接 · 下一个 Agent 能知道什么</span>
+                <span class="dc-meta" id="hfMeta">1 / 3</span>
+            </div>
+            <div class="hf-body">
+                <div class="hf-tabs" id="hfTabs"></div>
+                <div class="hf-grid">
+                    <div class="hf-col">
+                        <h5>主控 → 子代理（handoff 消息）</h5>
+                        <pre class="hf-code" id="hfCode"></pre>
+                    </div>
+                    <div class="hf-col">
+                        <h5>子代理的视角</h5>
+                        <ul class="hf-list" id="hfList"></ul>
+                        <div class="hf-stats" id="hfStats"></div>
+                    </div>
+                </div>
+                <div class="hf-verdict" id="hfVerdict"></div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>交接传三样：<strong>结论、证据（指针）、约束</strong>。只有「子代理要替全局做决定」时，才把完整 trace 给它。动作会带出隐式决定——并行做决定的代价是互相打架。</p>
+        </div>
+        <p class="fineprint">两种做法都是公开的工程经验：Anthropic 让子代理把大结果写进文件系统、只回轻量引用，避免「电话游戏」；Google ADK 把大块数据放进 artifact store 而不是 prompt；Cognition 则要求「共享完整 trace，而不是单条消息」。</p>
+    </div>
+</section>
+
+<!-- ============ 05 ============ -->
+<section class="sec" id="sec-5">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>05 / 08</div>
+            <h2>并行只省时间，<br>汇聚才决定质量</h2>
+            <p class="lead">三个子代理同时去查，回来三份列表：有重复、有冲突、有遗漏。如果主控只是「把它们拼起来」，你得到的不是三倍信息，是三倍噪声。</p>
+        </div>
+        <div class="demo-card reveal" id="fanDemo">
+            <div class="dc-head">
+                <span class="dc-title">并行找 5 家竞品定价 · 合并时会发生什么</span>
+                <span class="dc-meta" id="fanMeta">去重 开 · 回源 关</span>
+            </div>
+            <div class="fan-body">
+                <div class="fan-ctl">
+                    <span class="fan-ctl-label">汇聚层</span>
+                    <button class="chip-btn on" id="fanDedup" type="button" aria-pressed="true">去重</button>
+                    <button class="chip-btn" id="fanArb" type="button" aria-pressed="false">冲突回源</button>
+                </div>
+                <div class="fan-grid">
+                    <div class="fan-src" id="fanSrc"></div>
+                    <div class="fan-merge">
+                        <div class="fan-stats" id="fanStats"></div>
+                        <div class="fan-rows" id="fanRows"></div>
+                        <div class="fan-ans" id="fanAns"></div>
+                    </div>
+                </div>
+                <p class="fan-hint">并行只省时间，不省 token：Anthropic 的数据，3–5 个子代理并行（每个再并行 3 个以上工具），复杂查询耗时最多降 90%；总 token 是聊天的约 15 倍。</p>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>并行省的是时间，不是 token；汇聚层三件事：<strong>去重、冲突回源、标注置信度</strong>。没有汇聚层，n 个子代理 = n 份噪声。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 06 ============ -->
+<section class="sec" id="sec-6">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>06 / 08</div>
+            <h2>多 Agent 的<br>四种典型翻车</h2>
+            <p class="lead">多 Agent 不会「更聪明地犯错」，只会「更快、更自信、更贵地犯错」。下面四种，前两种来自真实的工程复盘。</p>
+        </div>
+        <div class="demo-card reveal" id="failDemo">
+            <div class="dc-head">
+                <span class="dc-title">四种翻车 · 症状 / 病例 / 正确做法</span>
+                <span class="dc-meta" id="flMeta">1 / 4</span>
+            </div>
+            <div class="fl-body">
+                <div class="fl-tabs" id="flTabs"></div>
+                <div class="fl-card" id="flCard"></div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>多 Agent 的可靠性 ≈ 单步可靠性 × 子任务独立度 ÷ 汇聚校验强度。每多一个子代理，就多一个<strong>会自信地犯错</strong>的节点。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============ 07 ============ -->
+<section class="sec" id="sec-7">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>07 / 08</div>
+            <h2>15 倍的 token，<br>买到了什么？</h2>
+            <p class="lead">Anthropic 自己的数据：单 Agent 大约是聊天的 4 倍 token，多 Agent 系统约 15 倍。它买到的是并行和更大的总上下文——不是白来的，是要付钱的。</p>
+        </div>
+        <div class="demo-card reveal" id="costDemo">
+            <div class="dc-head">
+                <span class="dc-title">一次任务的账单 · 拖一下看倍数</span>
+                <span class="dc-meta" id="costMeta">n = 3</span>
+            </div>
+            <div class="cost-body">
+                <div class="cost-top">
+                    <div class="cost-ctl">
+                        <label for="costRange">子代理数</label>
+                        <input type="range" id="costRange" min="1" max="6" step="1" value="3" aria-label="子代理数">
+                        <b id="costVal">3</b>
+                    </div>
+                    <button class="chip-btn" id="costSmall" type="button" aria-pressed="false">子代理换小模型 ×0.4</button>
+                </div>
+                <div class="cost-stats">
+                    <div class="cost-stat" id="costStatMult"><span>token 倍数（vs 一次聊天）</span><b id="costMult">9.5×</b></div>
+                    <div class="cost-stat"><span>一次任务成本（示意）</span><b id="costOne">¥0.48</b></div>
+                    <div class="cost-stat" id="costStatDay"><span>日跑 1 万次</span><b id="costDay">¥4,750</b><small>/天</small></div>
+                </div>
+                <div class="cost-bars">
+                    <div class="cost-bar">
+                        <div class="l"><span>成本 · 相对一次聊天</span><b id="costLblMult">9.5×</b></div>
+                        <div class="cost-track" id="costTrackMult"><i id="costBarMult" style="width:0"></i></div>
+                    </div>
+                    <div class="cost-bar">
+                        <div class="l"><span id="costLblTime">耗时 · 顺序 120s → 并行 50s</span><b id="costTime">50s</b></div>
+                        <div class="cost-track"><i id="costBarTime" style="width:0"></i></div>
+                    </div>
+                </div>
+                <p class="cost-hint" id="costHint"></p>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>多 Agent 是<strong>用 token 买时间 + 买上下文容量</strong>。开第二个 Agent 之前，先算一笔账：任务值不值 15 倍；值，再拆。</p>
+        </div>
+        <p class="fineprint">倍数锚点来自 Anthropic 2025 年 6 月的工程复盘（单 Agent 约 4×、多 Agent 约 15× 聊天 token）；单价 ¥0.05/次聊天、¥0.02/千 token 只是示意，用来算账单量级。</p>
+    </div>
+</section>
+
+<!-- ============ 08 ============ -->
+<section class="sec" id="sec-8">
+    <div class="sec-inner">
+        <div class="sec-head reveal">
+            <div class="kicker"><i></i>08 / 08</div>
+            <h2>先问三个问题，<br>再选框架</h2>
+            <p class="lead">多 Agent 的选型不是「哪个框架最强」，而是「这个活到底要不要拆」。三个问题过一遍，多数需求会停在「单 Agent + 工具」或者「固定流程」。</p>
+        </div>
+        <div class="demo-card reveal" id="pickDemo">
+            <div class="dc-head">
+                <span class="dc-title">四个场景 · 先决定要不要拆，再看框架</span>
+                <span class="dc-meta" id="pickMeta">1 / 4</span>
+            </div>
+            <div class="pick-body">
+                <div class="pick-qs">
+                    <div class="pick-q"><b>Q1</b>能拆成互不依赖的子问题吗？</div>
+                    <div class="pick-q"><b>Q2</b>子任务会各自做决定、最后拼在一起吗？</div>
+                    <div class="pick-q"><b>Q3</b>任务价值 &gt; 15× token 成本吗？</div>
+                </div>
+                <p class="pick-rule">Q1 是、Q2 否、Q3 是 → <b>才考虑多 Agent</b>；Q2 是「会」→ 放回一条线程，别并行。</p>
+                <div class="dec-tabs" id="pickTabs"></div>
+                <div class="dec-card" id="pickCard"></div>
+                <div class="fw-wrap">
+                    <div class="fw-title">框架速查 · 按「你现在用什么」选</div>
+                    <div class="fw-list" id="fwList"></div>
+                    <p class="fw-note">截至 2026 年底的公开信息：MCP 与 A2A 已是各家的标配协议；版本迭代很快，选型前以官方文档为准。</p>
+                </div>
+            </div>
+        </div>
+        <div class="callout reveal">
+            <div class="callout-title">划重点</div>
+            <p>框架解决的是<strong>编排、状态、可观测</strong>，不解决智能。先用 50 行裸循环跑通，痛了再换框架；跟着你用的模型选官方 SDK，要持久化和人工审批再上状态图。</p>
+        </div>
+    </div>
+</section>
+
+<footer class="foot">
+    <div class="foot-links">
+        <a href="../index.html">← 系列首页</a>
+        <a href="#sec-1">01 什么时候才需要</a><a href="#sec-2">02 四种拓扑</a><a href="#sec-3">03 派活任务书</a><a href="#sec-4">04 交接传什么</a>
+        <a href="#sec-5">05 并行与汇聚</a><a href="#sec-6">06 四种翻车</a><a href="#sec-7">07 成本账</a><a href="#sec-8">08 三问与框架</a>
+    </div>
+    <p>多 Agent 协作 · 交互式图解 · 单文件离线可看<br>演示数据为示意；引用数字来自 Anthropic 与 Cognition 的公开工程复盘</p>
+</footer>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    document.documentElement.classList.add('js');
+    /* ================= 工具 ================= */
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+    const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (new URLSearchParams(location.search).has('still')) document.body.classList.add('still');
+
+    /* ================= 滚动进度 / 目录高亮 / 渐入 ================= */
+    (function scrollUI() {
+        const bar = $('#scrollBar');
+        const onScroll = () => { const h = document.documentElement.scrollHeight - innerHeight; bar.style.width = (clamp(scrollY / Math.max(h, 1)) * 100) + '%'; };
+        addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+        const links = $$('.toc a');
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.dataset.t === en.target.id)); }), { rootMargin: '-42% 0px -52% 0px' });
+            $$('section.sec').forEach(s => io.observe(s));
+            const rio = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); rio.unobserve(en.target); } }), { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
+            $$('.reveal').forEach(el => rio.observe(el));
+        } else {
+            $$('.reveal').forEach(el => el.classList.add('in'));
+        }
+    })();
+
+    /* ================= 01 什么时候才需要 ================= */
+    (function needDemo() {
+        const r = $('#needRange'), val = $('#needVal'), meta = $('#needMeta');
+        const soloTime = $('#ndSoloTime'), soloCtx = $('#ndSoloCtx'), soloBar = $('#ndSoloCtxBar');
+        const paraTime = $('#ndParaTime'), paraCtx = $('#ndParaCtx'), paraBar = $('#ndParaCtxBar'), paraSub = $('#ndParaSub');
+        const hint = $('#ndHint');
+        const fmtK = v => (Math.round(v * 10) / 10).toString();
+        function render() {
+            const n = parseInt(r.value, 10);
+            const sT = 40 * n, sC = 4 + 8 * n;
+            const pT = n === 1 ? 40 : 50, pC = n === 1 ? sC : 4 + 0.6 * n;
+            val.textContent = n + ' 份';
+            meta.textContent = 'n = ' + n;
+            soloTime.textContent = sT;
+            soloCtx.textContent = fmtK(sC) + 'k';
+            soloBar.style.width = Math.min(100, sC / 64 * 100) + '%';
+            paraTime.textContent = pT;
+            paraCtx.textContent = fmtK(pC) + 'k';
+            paraBar.style.width = Math.min(100, pC / 64 * 100) + '%';
+            paraSub.textContent = n === 1 ? '只 1 个子任务：不用拆，直接单 Agent 做。' : '每个子代理各自读 1 份（8k），只回 3 行结论（0.6k）；主控另花 10 秒汇总。';
+            if (n === 1) hint.textContent = 'n = 1：没有可并行的东西，拆了只会多一次交接。';
+            else if (n <= 3) hint.textContent = 'n = ' + n + '：顺序 ' + sT + ' 秒 → 并行 ' + pT + ' 秒；主控窗口从 ' + fmtK(sC) + 'k 降到 ' + fmtK(pC) + 'k。省下来的时间，换来的是 ' + n + ' 份任务书和 1 次汇总。';
+            else hint.textContent = 'n = ' + n + '：顺序 ' + sT + ' 秒 → 并行 ' + pT + ' 秒；主控窗口从 ' + fmtK(sC) + 'k 降到 ' + fmtK(pC) + 'k。但如果这些子任务彼此依赖、要一起做决定，并行只会让它们互相打架（见 06）。';
+        }
+        r.addEventListener('input', render);
+        render();
+    })();
+
+    /* ================= 02 四种拓扑 ================= */
+    (function topoDemo() {
+        const SVG_A = `<svg viewBox="0 0 300 180" role="img" aria-label="主控-工人拓扑">
+  <rect x="110" y="6" width="80" height="26" rx="8" fill="rgba(140,170,220,.1)" stroke="rgba(140,170,220,.35)"/>
+  <text x="150" y="23" text-anchor="middle" font-size="11" fill="#c3d2e8">用户</text>
+  <rect x="98" y="52" width="104" height="30" rx="9" fill="rgba(95,212,234,.14)" stroke="rgba(95,212,234,.55)"/>
+  <text x="150" y="71" text-anchor="middle" font-size="11" fill="#eaf1fb">主控 Agent</text>
+  <line x1="150" y1="32" x2="150" y2="50" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="130" y1="82" x2="46" y2="118" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="150" y1="82" x2="150" y2="118" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="170" y1="82" x2="254" y2="118" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="64" y1="122" x2="134" y2="86" stroke="#6ee7a8" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mGreen)"/>
+  <line x1="160" y1="120" x2="157" y2="86" stroke="#6ee7a8" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mGreen)"/>
+  <line x1="236" y1="122" x2="166" y2="86" stroke="#6ee7a8" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mGreen)"/>
+  <rect x="8" y="122" width="76" height="30" rx="8" fill="rgba(167,139,250,.1)" stroke="rgba(167,139,250,.45)"/>
+  <text x="46" y="141" text-anchor="middle" font-size="10.5" fill="#dbe6f6">子代理 A</text>
+  <rect x="112" y="122" width="76" height="30" rx="8" fill="rgba(167,139,250,.1)" stroke="rgba(167,139,250,.45)"/>
+  <text x="150" y="141" text-anchor="middle" font-size="10.5" fill="#dbe6f6">子代理 B</text>
+  <rect x="216" y="122" width="76" height="30" rx="8" fill="rgba(167,139,250,.1)" stroke="rgba(167,139,250,.45)"/>
+  <text x="254" y="141" text-anchor="middle" font-size="10.5" fill="#dbe6f6">子代理 C</text>
+  <text x="150" y="172" text-anchor="middle" font-size="9.5" fill="#8496b3">实线：派任务书　虚线：只回摘要</text>
+</svg>`;
+        const SVG_B = `<svg viewBox="0 0 300 124" role="img" aria-label="流水线拓扑">
+  <text x="150" y="16" text-anchor="middle" font-size="9.5" fill="#8496b3">A 的产出，就是 B 的输入</text>
+  <rect x="4" y="26" width="60" height="36" rx="9" fill="rgba(95,212,234,.1)" stroke="rgba(95,212,234,.45)"/>
+  <text x="34" y="48" text-anchor="middle" font-size="11" fill="#dbe6f6">检索</text>
+  <rect x="82" y="26" width="60" height="36" rx="9" fill="rgba(95,212,234,.1)" stroke="rgba(95,212,234,.45)"/>
+  <text x="112" y="48" text-anchor="middle" font-size="11" fill="#dbe6f6">初稿</text>
+  <rect x="160" y="26" width="60" height="36" rx="9" fill="rgba(95,212,234,.1)" stroke="rgba(95,212,234,.45)"/>
+  <text x="190" y="48" text-anchor="middle" font-size="11" fill="#dbe6f6">审校</text>
+  <rect x="238" y="26" width="58" height="36" rx="9" fill="rgba(110,231,168,.1)" stroke="rgba(110,231,168,.45)"/>
+  <text x="267" y="48" text-anchor="middle" font-size="11" fill="#dbe6f6">发布</text>
+  <line x1="64" y1="44" x2="80" y2="44" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="142" y1="44" x2="158" y2="44" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="220" y1="44" x2="236" y2="44" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <path d="M190,64 C190,94 112,94 112,66" fill="none" stroke="#ff7d9c" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mPink)"/>
+  <text x="151" y="110" text-anchor="middle" font-size="9.5" fill="#ff9db4">不通过 → 打回重写</text>
+</svg>`;
+        const SVG_C = `<svg viewBox="0 0 300 196" role="img" aria-label="对等群聊拓扑">
+  <rect x="84" y="66" width="132" height="46" rx="10" fill="rgba(167,139,250,.12)" stroke="rgba(167,139,250,.5)"/>
+  <text x="150" y="86" text-anchor="middle" font-size="11" fill="#eaf1fb">共享消息池</text>
+  <text x="150" y="102" text-anchor="middle" font-size="9.5" fill="#8496b3">谁都能看到全部</text>
+  <line x1="40" y1="36" x2="112" y2="64" stroke="rgba(167,139,250,.45)" stroke-width="1.2"/>
+  <line x1="260" y1="36" x2="188" y2="64" stroke="rgba(167,139,250,.45)" stroke-width="1.2"/>
+  <line x1="40" y1="146" x2="112" y2="114" stroke="rgba(167,139,250,.45)" stroke-width="1.2"/>
+  <line x1="260" y1="146" x2="188" y2="114" stroke="rgba(167,139,250,.45)" stroke-width="1.2"/>
+  <rect x="8" y="10" width="64" height="26" rx="8" fill="rgba(140,170,220,.1)" stroke="rgba(140,170,220,.35)"/>
+  <text x="40" y="27" text-anchor="middle" font-size="10.5" fill="#dbe6f6">规划</text>
+  <rect x="228" y="10" width="64" height="26" rx="8" fill="rgba(140,170,220,.1)" stroke="rgba(140,170,220,.35)"/>
+  <text x="260" y="27" text-anchor="middle" font-size="10.5" fill="#dbe6f6">检索</text>
+  <rect x="8" y="146" width="64" height="26" rx="8" fill="rgba(140,170,220,.1)" stroke="rgba(140,170,220,.35)"/>
+  <text x="40" y="163" text-anchor="middle" font-size="10.5" fill="#dbe6f6">编码</text>
+  <rect x="228" y="146" width="64" height="26" rx="8" fill="rgba(140,170,220,.1)" stroke="rgba(140,170,220,.35)"/>
+  <text x="260" y="163" text-anchor="middle" font-size="10.5" fill="#dbe6f6">评审</text>
+  <text x="150" y="190" text-anchor="middle" font-size="9.5" fill="#8496b3">谁接话由规则或模型决定</text>
+</svg>`;
+        const SVG_D = `<svg viewBox="0 0 300 176" role="img" aria-label="辩论评审拓扑">
+  <rect x="8" y="16" width="92" height="34" rx="9" fill="rgba(95,212,234,.1)" stroke="rgba(95,212,234,.45)"/>
+  <text x="54" y="37" text-anchor="middle" font-size="11" fill="#dbe6f6">生成 A</text>
+  <rect x="8" y="98" width="92" height="34" rx="9" fill="rgba(95,212,234,.1)" stroke="rgba(95,212,234,.45)"/>
+  <text x="54" y="119" text-anchor="middle" font-size="11" fill="#dbe6f6">生成 B</text>
+  <rect x="184" y="54" width="100" height="42" rx="10" fill="rgba(255,200,87,.12)" stroke="rgba(255,200,87,.5)"/>
+  <text x="234" y="72" text-anchor="middle" font-size="11" fill="#eaf1fb">裁判 / 投票</text>
+  <text x="234" y="87" text-anchor="middle" font-size="9.5" fill="#8496b3">选一个 / 标分歧</text>
+  <line x1="100" y1="34" x2="182" y2="64" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <line x1="100" y1="114" x2="182" y2="88" stroke="#5fd4ea" stroke-width="1.4" marker-end="url(#mCyan)"/>
+  <path d="M234,98 C234,148 56,148 54,134" fill="none" stroke="#ff7d9c" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mPink)"/>
+  <text x="150" y="168" text-anchor="middle" font-size="9.5" fill="#ff9db4">分歧大 → 打回重写 / 加一轮</text>
+</svg>`;
+        const TOPO = [
+            { name: '主控-工人', en: 'ORCHESTRATOR-WORKER', svg: SVG_A, one: '一个主控拆任务、派给子代理，收回摘要自己写答案。', sees: '子代理只看得到任务书和自己的工具结果，看不到主控的对话。', good: '广度检索、多方向调研、上下文超过单个窗口。', risk: '派太多：早期版本在简单问题上派出 50 个子代理。', eg: 'Anthropic Research：Opus 4 主控 + Sonnet 4 子代理。' },
+            { name: '流水线', en: 'PIPELINE', svg: SVG_B, one: 'A 的产出就是 B 的输入，一步接一步。', sees: '每一步只拿到上一步的产出，看不到更早的。', good: '写作 → 审校 → 发布；抓取 → 清洗 → 摘要。', risk: '上游错一点，下游放大一圈；每步都要校验。', eg: 'CrewAI 的 sequential 流程。' },
+            { name: '对等群聊', en: 'GROUP CHAT', svg: SVG_C, one: '所有 Agent 在同一个消息池里发言，谁接话由规则或模型决定。', sees: '所有人都能看到全部消息——也包括别人的错误。', good: '头脑风暴、代码评审、探索性任务的原型。', risk: 'token 飞涨、话题跑偏、结论被互相改来改去。', eg: 'AutoGen 的 GroupChat 模式（研究原型居多）。' },
+            { name: '辩论 / 评审', en: 'DEBATE', svg: SVG_D, one: '两个以上 Agent 独立作答，再由裁判或投票选一个。', sees: '生成方互相看不到；裁判能看到所有答案。', good: '有明确对错、单次容易错的题：事实核查、估算。', risk: '同质化（同一个模型吵不出新东西）、成本 ×n、裁判也会错。', eg: '生成 + 批判（generator + critic）的评审循环。' }
+        ];
+        const tabsEl = $('#tpTabs'), figEl = $('#tpFig'), infoEl = $('#tpInfo'), metaEl = $('#tpMeta');
+        let cur = 0;
+        tabsEl.innerHTML = TOPO.map((d, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = TOPO[cur];
+            figEl.innerHTML = d.svg;
+            infoEl.innerHTML = '<h4>' + esc(d.name) + '<span class="tp-en">' + esc(d.en) + '</span></h4>' +
+                '<p class="tp-line">' + esc(d.one) + '</p>' +
+                '<div class="tp-rows">' +
+                '<div class="tp-row"><span>谁看得到</span><div>' + esc(d.sees) + '</div></div>' +
+                '<div class="tp-row good"><span>适合</span><div>' + esc(d.good) + '</div></div>' +
+                '<div class="tp-row risk"><span>风险</span><div>' + esc(d.risk) + '</div></div>' +
+                '<div class="tp-row eg"><span>例子</span><div>' + esc(d.eg) + '</div></div>' +
+                '</div>';
+            metaEl.textContent = (cur + 1) + ' / ' + TOPO.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 03 派活任务书 ================= */
+    (function briefDemo() {
+        const TA = $('#brText'), resEl = $('#brRes'), chkEl = $('#brChk'), outEl = $('#brOut'), verdictEl = $('#brVerdict'), metaEl = $('#brMeta');
+        const PRESETS = {
+            vague: '帮我查一下这几家竞品的价格，整理一下。',
+            good: '目标：查 3 家（A / B / C）公开报价页，只取 API 调用套餐的单价\n边界：只读公开网页；找不到就写 NOT_FOUND，不要猜\n输入：a.com/pricing、b.com/pricing、c.com/pricing\n输出：JSON 数组，字段 name / price_per_1m / currency / source_url'
+        };
+        const CHECKS = [
+            { k: '目标', re: /目标|查清|查出|[\d一二三四五六七八九十]+\s*(家|份|个|条)/ },
+            { k: '边界', re: /边界|只读|不要|不许|不能|禁止|找不到就|只取/ },
+            { k: '输入', re: /输入|https?:\/\/|\.com|清单|附件|链接/ },
+            { k: '输出', re: /输出|JSON|字段|表格|格式|数组/ }
+        ];
+        const OUT_BAD = '搜到一些信息：\n- 竞品 A：有免费版和专业版，价格见官网\n- 竞品 B：按量计费，大概几毛钱\n- 竞品 C：报价需联系销售\n（没给来源链接、单位不统一、也没说查了哪几家）';
+        const OUT_GOOD = '[\n  {"name":"A","price_per_1m":2.0,"currency":"CNY","source_url":"a.com/pricing"},\n  {"name":"B","price_per_1m":1.5,"currency":"CNY","source_url":"b.com/pricing"},\n  {"name":"C","price_per_1m":null,"note":"NOT_FOUND","source_url":"c.com/pricing"}\n]';
+        function render() {
+            const t = TA.value, s = CHECKS.map(c => ({ k: c.k, ok: c.re.test(t) }));
+            const n = s.filter(x => x.ok).length, good = n === CHECKS.length;
+            chkEl.innerHTML = s.map(x => '<li class="' + (x.ok ? 'ok' : 'no') + '"><i>' + (x.ok ? '✓' : '✕') + '</i>' + x.k + '</li>').join('');
+            outEl.classList.toggle('good', good);
+            outEl.classList.toggle('bad', !good);
+            resEl.textContent = good ? OUT_GOOD : OUT_BAD;
+            if (good) verdictEl.innerHTML = '4 项齐了：主控可以把它直接塞进表格；C 没查到被显式标成 <b>NOT_FOUND</b>，不会编一个数字。';
+            else verdictEl.innerHTML = '还缺 <b>' + s.filter(x => !x.ok).map(x => x.k).join('、') + '</b>：子代理只能按自己的理解猜——于是搜错范围、格式不对，或者把「大概几毛钱」当答案交回来。';
+            metaEl.textContent = '检查 ' + n + ' / 4';
+        }
+        $('#brPresets').addEventListener('click', e => {
+            const b = e.target.closest('.seg-btn');
+            if (!b) return;
+            $$('.seg-btn', $('#brPresets')).forEach(x => x.classList.toggle('on', x === b));
+            TA.value = PRESETS[b.dataset.p];
+            render();
+        });
+        TA.addEventListener('input', render);
+        TA.value = PRESETS.vague;
+        render();
+    })();
+
+    /* ================= 04 交接 ================= */
+    (function handoffDemo() {
+        const HF = [
+            {
+                name: '整段对话', code: '// handoff.messages = 主控的全部对话（原样复制）\n[\n  {"role":"user","content":"帮我整理上周复盘会的待办"},\n  ... 12 轮对话 ...\n  {"role":"tool","content":"{\\"content\\":\\"...会议记录 4,200 字...\\"}"}\n]\n// 共 9,400 token',
+                know: [{ ok: true, t: '全部隐式决定：预算 ≤ 8000、不改 Q4 日期、李雷负责跟进' }, { ok: true, t: '子代理可以替全局做决定' }, { ok: false, t: '窗口被占 9,400 token——派 10 个就是 94,000' }],
+                stats: [['9,400', 'token'], ['最高', '一致性'], ['最贵', '成本']],
+                verdict: '<b>适用</b>：子代理要做会影响全局的决定时（Cognition 原则 1：共享完整 trace，而不是单条消息）。否则就是花钱让它读 11 轮闲聊。'
+            },
+            {
+                name: '一句摘要', code: '// handoff 消息\n{"role":"user","content":"把上周复盘会的待办抽出来，整理成清单。"}\n\n// 主控另附一句摘要（约 220 token）：\n// 「复盘会讨论了排期和预算，请整理待办。」',
+                know: [{ ok: true, t: '任务目标' }, { ok: false, t: '预算 ≤ 8000' }, { ok: false, t: '不要动 Q4 的日期' }],
+                stats: [['220', 'token'], ['中', '一致性'], ['最省', '成本']],
+                verdict: '<b>摘要有损</b>：被摘掉的那句「预算 8000 以内」，子代理会按默认值填 1 万。Cognition 的 Flappy Bird 就是这么拼歪的。'
+            },
+            {
+                name: '结论 + 指针', code: '// handoff 消息（约 260 token）\n{"task":"抽出复盘会待办",\n "constraints":["预算≤8000","不改Q4日期","李雷负责跟进"],\n "evidence":["meeting.md#L12-L48"],\n "result_file":"out/todos.json",\n "note":"原始记录在 meeting.md，需要细节自己读"}',
+                know: [{ ok: true, t: '结论 + 约束 + 证据在哪' }, { ok: true, t: '需要更多细节时能自己去读' }, { ok: false, t: '11 轮闲聊和中间工具输出' }],
+                stats: [['260', 'token'], ['高', '一致性'], ['低', '成本']],
+                verdict: '<b>传引用不传副本</b>：大块内容写进文件 / 黑板，只回指针。Anthropic 用这招避免「电话游戏」，Google ADK 把大块数据放 artifact store、不放 prompt。'
+            }
+        ];
+        const tabsEl = $('#hfTabs'), codeEl = $('#hfCode'), listEl = $('#hfList'), statsEl = $('#hfStats'), verdictEl = $('#hfVerdict'), metaEl = $('#hfMeta');
+        let cur = 2;
+        tabsEl.innerHTML = HF.map((d, i) => '<button class="chip-btn' + (i === cur ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = HF[cur];
+            codeEl.textContent = d.code;
+            listEl.innerHTML = d.know.map(k => '<li class="' + (k.ok ? 'ok' : 'no') + '">' + esc(k.t) + '</li>').join('');
+            statsEl.innerHTML = d.stats.map(s => '<span><b>' + esc(s[0]) + '</b> ' + esc(s[1]) + '</span>').join('');
+            verdictEl.innerHTML = d.verdict;
+            metaEl.textContent = (cur + 1) + ' / ' + HF.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 05 并行与汇聚 ================= */
+    (function fanDemo() {
+        const SRC = [
+            { id: '子代理 A', rows: ['A  ¥2.0', 'B  ¥1.5', 'C  ¥2.0（年付）'] },
+            { id: '子代理 B', rows: ['B  ¥1.5', 'C  ¥3.0', 'D  ¥1.2'] },
+            { id: '子代理 C', rows: ['A  ¥2.0', 'D  ¥1.2', 'E  未公开'] }
+        ];
+        $('#fanSrc').innerHTML = SRC.map(s => '<div class="fan-agent"><h6>' + esc(s.id) + '</h6><ul>' + s.rows.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul></div>').join('');
+        const RAW = [
+            { n: 'A', p: '¥2.0', src: 'A' }, { n: 'B', p: '¥1.5', src: 'A' }, { n: 'C', p: '¥2.0（年付）', src: 'A' },
+            { n: 'B', p: '¥1.5', src: 'B' }, { n: 'C', p: '¥3.0', src: 'B' }, { n: 'D', p: '¥1.2', src: 'B' },
+            { n: 'A', p: '¥2.0', src: 'C' }, { n: 'D', p: '¥1.2', src: 'C' }, { n: 'E', p: '未公开', src: 'C' }
+        ];
+        const dedupBtn = $('#fanDedup'), arbBtn = $('#fanArb');
+        const rowsEl = $('#fanRows'), statsEl = $('#fanStats'), ansEl = $('#fanAns'), metaEl = $('#fanMeta');
+        const row = (n, p, st, cls) => '<div class="fan-row ' + cls + '"><span class="nm">' + n + '</span><span class="pr">' + esc(p) + '</span><span class="st">' + st + '</span></div>';
+        function render() {
+            const dedup = dedupBtn.classList.contains('on'), arb = arbBtn.classList.contains('on');
+            let rows = '', items = 5, dup = 0, conf = 0;
+            if (!dedup) {
+                const seen = {};
+                rows = RAW.map(r => {
+                    seen[r.n] = (seen[r.n] || 0) + 1;
+                    if (r.n === 'C') return row(r.n, r.p, '冲突', 'conf');
+                    if (seen[r.n] > 1) return row(r.n, r.p, '重复', 'dup');
+                    return row(r.n, r.p, '来自 ' + r.src, 'ok');
+                }).join('');
+                items = 9; dup = 4; conf = 1;
+                ansEl.innerHTML = '答案里 C 出现两次、价格两个，E 夹在 9 条里差点被漏掉——主控还得自己再清一遍。';
+            } else if (!arb) {
+                rows = row('A', '¥2.0', '2 源一致', 'ok') + row('B', '¥1.5', '2 源一致', 'ok') + row('C', '¥2.0（年付） / ¥3.0', '冲突', 'conf') + row('D', '¥1.2', '2 源一致', 'ok') + row('E', '未公开', '仅 1 源', 'low');
+                conf = 1;
+                ansEl.innerHTML = '重复没了，但 C 的 ¥2.0 和 ¥3.0 还在打架：不问清楚就写进表，等于抛硬币。';
+            } else {
+                rows = row('A', '¥2.0', '2 源一致', 'ok') + row('B', '¥1.5', '2 源一致', 'ok') + row('C', '¥3.0（月付口径）', '已回源', 'ok') + row('D', '¥1.2', '2 源一致', 'ok') + row('E', '未公开', '仅 1 源', 'low');
+                ansEl.innerHTML = '5 家齐了：C 的差价问清楚了——¥2.0 是年付价、¥3.0 是月付价，统一口径取月付；E 标了低置信。主控可以放心写结论。';
+            }
+            rowsEl.innerHTML = rows;
+            statsEl.innerHTML = '<span>条目 <b>' + items + '</b></span>' +
+                '<span' + (dup ? ' class="warn"' : '') + '>重复 <b>' + dup + '</b></span>' +
+                '<span' + (conf ? ' class="warn"' : '') + '>冲突 <b>' + conf + '</b></span>' +
+                '<span>遗漏 <b>0</b></span>';
+            metaEl.textContent = '去重 ' + (dedup ? '开' : '关') + ' · 回源 ' + (arb ? '开' : '关');
+            arbBtn.style.opacity = dedup ? '' : '.5';
+        }
+        function toggle(btn) {
+            btn.classList.toggle('on');
+            btn.setAttribute('aria-pressed', btn.classList.contains('on') ? 'true' : 'false');
+            render();
+        }
+        dedupBtn.addEventListener('click', () => toggle(dedupBtn));
+        arbBtn.addEventListener('click', () => toggle(arbBtn));
+        render();
+    })();
+
+    /* ================= 06 四种翻车 ================= */
+    (function failDemo() {
+        const FL = [
+            {
+                name: '上下文丢失', sym: '子代理不知道上游的隐式决定，各自脑补；交回来的东西单看都对，拼起来不对。',
+                bad: '子代理 1 做「管道背景」→ 交回一套超级马里奥风格的关卡\n子代理 2 做「会飞的鸟」→ 交回一只写实风格的鸟\n主控：两个都不是 Flappy Bird，但已经没法拼了',
+                good: '要做会影响全局的决定 → 共享完整 trace（整段对话 + 工具结果）\n不能共享 → 别并行，放回一条线程（Cognition 的原则 1 & 2）',
+                line: '<b>Cognition 的复盘</b>：动作本身就带着隐式决定——配色、坐标系、常量。两个子代理各自做决定，就是在没有约定的情况下各写各的。',
+                motto: '共享决定，就得共享上下文；共享不了，就别并行。'
+            },
+            {
+                name: '错误级联', sym: '子代理错了一步，主控照单全收，后面的步骤全建在错的地基上。',
+                bad: '每一步 95% 可靠：\n  3 步  → 86%\n  10 步 → 60%\n  30 步 → 0.95^30 ≈ 21%\n子代理越多、链路越长，这个数掉得越快。',
+                good: '子代理返回「结论 + 证据 + 置信度」，不只返回结论\n主控对关键结论回源 / 交叉验证；可疑就重派一次\n每步可重试、可回滚；把计划存进 memory，窗口被截断也能接着跑',
+                line: '<b>Anthropic 的做法</b>：子代理把大结果写进文件系统、只回轻量引用；主控定期检查点，出错从检查点恢复，而不是从头再来。',
+                motto: '多 Agent 不是「不会错」，是「错了还能被另一个抓住」。'
+            },
+            {
+                name: '通信税', sym: 'token 账单涨了 15 倍，主控的窗口却被摘要和复制来的上下文塞满。',
+                bad: '单次聊天                 1×\n单 Agent                 4×\n多 Agent（3–5 个子代理） 15×\n每一次交接，都在把上下文复制一遍。',
+                good: '传引用不传副本：大块内容写文件 / 黑板，只回路径\n限制子代理数量；简单问题一个就够（写进任务书的规模规则）\n子代理用更小、更便宜的模型做检索和摘要',
+                line: '<b>Anthropic 的数据</b>：3–5 个子代理并行（每个再并行 3 个以上工具），复杂查询耗时最多降 90%——时间省下来了，账单也跟着上来了。',
+                motto: '多 Agent 用 token 买时间；先确认你买得起。'
+            },
+            {
+                name: '责任扩散', sym: '两个子代理搜同一批网页；A 等 B 的输出、B 等 A 的确认；出错后互相说是对方给的。',
+                bad: '子代理 1 和 2 都去搜了「竞品 A 定价」（重复劳动）\n主控问「E 的报价谁查的？」→ 两个都说「我以为它查了」\n没有超时和步数上限 → 互相等待，任务挂起',
+                good: '每个结论写清「谁负责」；任务书里写「不要做什么」\n主控是唯一裁决者：冲突由它回源，不由子代理互相协商\n给每个子代理设步数上限 + 超时；派活前先查重',
+                line: '<b>早期版本的 Anthropic 研究系统</b>，一个简单问题就派出 50 个子代理——不是能力不够，是没有「规模规则」。',
+                motto: '分工不等于负责；没有唯一裁决者，就没有人负责。'
+            }
+        ];
+        const tabsEl = $('#flTabs'), cardEl = $('#flCard'), metaEl = $('#flMeta');
+        let cur = 0;
+        tabsEl.innerHTML = FL.map((d, i) => '<button class="chip-btn' + (i === 0 ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = FL[cur];
+            cardEl.innerHTML =
+                '<p class="fl-sym"><b>症状</b>' + esc(d.sym) + '</p>' +
+                '<div class="fl-lab bad">病例 / 算账</div><pre class="fl-bad">' + esc(d.bad) + '</pre>' +
+                '<div class="fl-lab good">正确做法</div><pre class="fl-good">' + esc(d.good) + '</pre>' +
+                '<p class="fl-line">' + d.line + '</p>' +
+                '<p class="fl-motto">' + esc(d.motto) + '</p>';
+            metaEl.textContent = (cur + 1) + ' / ' + FL.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 07 成本账 ================= */
+    (function costDemo() {
+        const r = $('#costRange'), val = $('#costVal'), meta = $('#costMeta'), smallBtn = $('#costSmall');
+        const multEl = $('#costMult'), oneEl = $('#costOne'), dayEl = $('#costDay');
+        const statMult = $('#costStatMult'), statDay = $('#costStatDay');
+        const lblMult = $('#costLblMult'), barMult = $('#costBarMult'), trackMult = $('#costTrackMult');
+        const lblTime = $('#costLblTime'), timeEl = $('#costTime'), barTime = $('#costBarTime');
+        const hint = $('#costHint');
+        function render() {
+            const n = parseInt(r.value, 10), small = smallBtn.classList.contains('on');
+            const sub = small ? 1.1 : 2.75;
+            const mult = 4 + sub * (n - 1);
+            const one = 0.05 * mult, day = one * 10000;
+            const solo = 40 * n, para = n === 1 ? 40 : 50;
+            const mTxt = (Math.round(mult * 10) / 10) + '×';
+            val.textContent = n;
+            meta.textContent = 'n = ' + n + (small ? ' · 子代理小模型' : '');
+            multEl.textContent = mTxt;
+            oneEl.textContent = '¥' + one.toFixed(2);
+            dayEl.textContent = '¥' + Math.round(day).toLocaleString('en-US');
+            statMult.classList.toggle('warn', mult >= 12);
+            statDay.classList.toggle('warn', day >= 5000);
+            lblMult.textContent = mTxt + '（单 Agent 4×）';
+            barMult.style.width = Math.min(100, mult / 20 * 100) + '%';
+            trackMult.classList.toggle('hot', mult >= 12);
+            lblTime.textContent = '耗时 · 顺序 ' + solo + 's → 并行 ' + para + 's';
+            timeEl.textContent = para + 's';
+            barTime.style.width = Math.round(para / solo * 100) + '%';
+            if (n === 1) hint.innerHTML = '只 1 个子代理：就是单 Agent，约 4× 聊天 token。开第二个之前，先确认单 Agent 真的不够用。';
+            else if (small) hint.innerHTML = '子代理换更小的模型：账单从 ' + (4 + 2.75 * (n - 1)).toFixed(1) + '× 降到 ' + mTxt + '。检索、摘要这类子任务够用；要它做判断时，省下的钱会以返工的形式还回去。';
+            else if (n >= 4) hint.innerHTML = '<b>⚠ 15× 量级</b>：日跑 1 万次，账单从单 Agent 的 ¥' + Math.round(0.2 * 10000).toLocaleString('en-US') + ' 涨到 ¥' + Math.round(day).toLocaleString('en-US') + '。值不值，取决于这个任务一天帮你赚多少。';
+            else hint.innerHTML = 'n = ' + n + '：' + mTxt + '，一次任务约 ¥' + one.toFixed(2) + '。收益通常还不明显——先确认单 Agent 真的不够用，再考虑加人。';
+        }
+        r.addEventListener('input', render);
+        smallBtn.addEventListener('click', () => {
+            smallBtn.classList.toggle('on');
+            smallBtn.setAttribute('aria-pressed', smallBtn.classList.contains('on') ? 'true' : 'false');
+            render();
+        });
+        render();
+    })();
+
+    /* ================= 08 三问与框架 ================= */
+    (function pickDemo() {
+        const PICK = [
+            { name: '每天 9 点拉订单算环比发群', rec: '不拆 · Workflow', cls: 'flow', tag: '步骤固定，用代码串', fw: '不用框架：cron + 裸循环（甚至纯代码）', why: '拉数据 → 算环比 → 拼文案 → 发群，顺序永远一样。模型只负责把数字写成人话；加 Agent 只会让它多花 15 倍 token 走同一条路。', motto: '能写成流水线的活，先写流水线。' },
+            { name: '竞品调研：8 个方向同时查', rec: '主控 + 并行子代理', cls: 'agent', tag: '子任务互不依赖，只回事实', fw: '裸循环 / LangGraph / Claude Agent SDK（subagents）', why: '8 个方向互不依赖、每个都要读一堆网页、子代理只回结论——这正是 Anthropic Research 的模式（Opus 4 主控 + Sonnet 4 子代理，内部评测比单 Agent 高 90.2%）。', motto: '广度优先、只回事实 → 可以拆。' },
+            { name: '给 20 个文件的项目加新功能', rec: '单线程长任务', cls: 'once', tag: '共享同一份代码，改动都是隐式决定', fw: '裸循环 + 上下文压缩 / Claude Agent SDK', why: '每个改动都依赖前面读到的代码。拆给两个子代理并行写，一个用 class、一个用 hooks，拼起来就是灾难（Cognition 的 Flappy Bird）。', motto: '要一起做决定的活，放回一条线程。' },
+            { name: '客服工单：分派 / 审批 / 跨天跟进', rec: '状态图 + 人工审批', cls: 'flow', tag: '要持久化、可恢复、人在环', fw: 'LangGraph（检查点、中断恢复）/ Microsoft Agent Framework（.NET、Azure）', why: '工单可能隔天回来、审批要人点确认、失败要能从上次的步骤恢复——这是状态机的问题，不是多 Agent 的问题。', motto: '要记住走到哪了，用状态图，不用群聊。' }
+        ];
+        const FW = [
+            ['裸循环（while + tools）', '单 Agent、工具 &lt; 10、想完全掌控。<b>最灵活，但检查点、追踪、重试都得自己写</b>。'],
+            ['LangGraph', '状态图 + 检查点 + 人工审批。<b>要持久化、要恢复、要合规审批</b>的长流程。'],
+            ['OpenAI Agents SDK', 'handoffs / guardrails / tracing。<b>OpenAI 生态</b>，想省掉自己搭追踪。'],
+            ['Claude Agent SDK', 'subagents / hooks / 权限系统。<b>Claude 生态</b>，编码、检索、长工具循环。'],
+            ['Google ADK', 'Python / Java / Go、A2A 协议、artifact store。<b>GCP 与 Gemini 生态</b>。'],
+            ['Microsoft Agent Framework', '.NET + Python。<b>AutoGen 与 Semantic Kernel 合并</b>后的统一框架，Azure / .NET 团队。'],
+            ['CrewAI', '角色 + 任务 + 流程，原型最快。<b>复杂状态管理与细粒度控制要自己补</b>。'],
+            ['Mastra / Pydantic AI', '<b>TypeScript 全栈</b> / <b>类型安全 Python</b>，跟着团队语言选。']
+        ];
+        const tabsEl = $('#pickTabs'), cardEl = $('#pickCard'), metaEl = $('#pickMeta');
+        let cur = 1;
+        tabsEl.innerHTML = PICK.map((d, i) => '<button class="chip-btn' + (i === cur ? ' on' : '') + '" data-i="' + i + '" type="button">' + esc(d.name) + '</button>').join('');
+        function render() {
+            const d = PICK[cur];
+            cardEl.innerHTML =
+                '<div class="dec-top"><span class="dec-rec ' + d.cls + '">' + esc(d.rec) + '</span><span class="dec-tag">' + esc(d.tag) + '</span></div>' +
+                '<p class="dec-why">' + esc(d.why) + '</p>' +
+                '<p class="pick-fw"><b>框架</b>' + esc(d.fw) + '</p>' +
+                '<p class="dec-motto">' + esc(d.motto) + '</p>';
+            metaEl.textContent = (cur + 1) + ' / ' + PICK.length;
+        }
+        tabsEl.addEventListener('click', e => {
+            const b = e.target.closest('.chip-btn');
+            if (!b) return;
+            cur = parseInt(b.dataset.i, 10);
+            $$('.chip-btn', tabsEl).forEach(x => x.classList.toggle('on', x === b));
+            render();
+        });
+        render();
+        $('#fwList').innerHTML = FW.map(r => '<div class="fw-row"><span class="fw-name">' + r[0] + '</span><span class="fw-desc">' + r[1] + '</span></div>').join('');
+    })();
+
+})();
+</script>
+</body>
+</html>

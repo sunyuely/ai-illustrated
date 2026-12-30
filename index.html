@@ -99,7 +99,7 @@
     }
 
     /* ---------- 专题卡片 ---------- */
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; padding: 14px 0 10px; }
+    .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; padding: 14px 0 10px; }
     .card {
         --accent: var(--cyan);
         --accent-2: var(--violet);
@@ -113,6 +113,7 @@
     }
     .card:nth-child(2) { --accent: var(--amber); --accent-2: var(--pink); animation-delay: .12s; }
     .card:nth-child(3) { --accent: var(--green); --accent-2: var(--blue); animation-delay: .24s; }
+    .card:nth-child(4) { --accent: var(--pink); --accent-2: var(--amber); animation-delay: .36s; }
     .card:hover {
         transform: translateY(-5px);
         border-color: color-mix(in srgb, var(--accent) 46%, transparent);
@@ -172,6 +173,9 @@
     @media (max-width: 900px) {
         .hero { padding: 62px 0 40px; }
     }
+    @media (max-width: 700px) {
+        .cards { grid-template-columns: 1fr; }
+    }
     @media (max-width: 560px) {
         .wrap { padding: 0 18px; }
         .topbar { padding-top: 18px; }
@@ -204,8 +208,8 @@
         <h1>把大模型拆开，<br><span class="grad">亲手玩一遍</span></h1>
         <p class="lead">不堆公式、不背术语。每篇用一个可以动手的小实验，把大模型的原理拆到你能讲给别人听——全部纯前端实现，离线也能看。</p>
         <div class="meta">
-            <span>3 个专题</span>
-            <span>24 个交互实验</span>
+            <span>4 个专题</span>
+            <span>32 个交互实验</span>
             <span>纯前端 · 离线可看</span>
         </div>
     </section>
@@ -249,6 +253,21 @@
             <div class="card-body">
                 <h2 class="card-title">模型怎么学会自己动手？</h2>
                 <p class="card-desc">从纯聊天到工具调用：拆开 Agent 的最小循环、工具定义、调用协议、ReAct 与 Function Calling，以及出错、记忆和状态怎么处理。</p>
+                <div class="card-foot">
+                    <span>8 个交互实验 · 约 10 分钟</span>
+                    <span class="card-cta">开始阅读 →</span>
+                </div>
+            </div>
+        </a>
+
+        <a class="card" href="multi-agent/index.html">
+            <div class="cover">
+                <span class="cover-tag">MULTI-AGENT · 协作</span>
+                <img src="assets/multi-agent-hero.png" alt="多 Agent 协作交互式图解预览" loading="lazy" />
+            </div>
+            <div class="card-body">
+                <h2 class="card-title">一个 Agent 不够用，就多叫几个？</h2>
+                <p class="card-desc">从什么时候真的需要多 Agent，到四种拓扑、派活任务书、交接内容、并行与汇聚，以及四种常见翻车和成本账。</p>
                 <div class="card-foot">
                     <span>8 个交互实验 · 约 10 分钟</span>
                     <span class="card-cta">开始阅读 →</span>
